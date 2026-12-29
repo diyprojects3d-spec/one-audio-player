@@ -3,6 +3,8 @@
 A music player for the Raspberry Pi with a touch screen: your own music, radio, CD and streaming from the phone in one
 simple screen.
 
+### ⬇ [Download the SD card image](https://github.com/diyprojects3d-spec/one-audio-player/releases/download/v0.8.16/OneAudioPlayer-0.8.16.img.xz) (about 1 GB) · [How to install](#installing-with-the-sd-card-image-easiest)
+
 I designed it for my own audio streamers. The 3D-print plans for them are on Cults3D under **DIYprojects3D**:
 https://cults3d.com/en/users/diyprojects3d
 
