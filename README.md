@@ -35,7 +35,8 @@ more. And more interesting things are on the way!
 
 ## Installing with the SD card image (easiest)
 
-1. Download the file ending in `.img.xz` from [Releases](https://github.com/diyprojects3d-spec/one-audio-player/releases/latest).
+1. Download [OneAudioPlayer-0.8.16.img.xz](https://github.com/diyprojects3d-spec/one-audio-player/releases/download/v0.8.16/OneAudioPlayer-0.8.16.img.xz)
+   (about 1 GB). Newer versions come by themselves: the player updates itself, or tap **Settings → System & updates → Check now**.
 2. In Raspberry Pi Imager choose **Use custom** and pick the file. Do not apply any OS settings.
 3. Write it to a microSD card (16 GB or more), put the card in the player and switch it on.
 4. Follow the steps on the screen: language, Wi-Fi, name, sound card, town.
