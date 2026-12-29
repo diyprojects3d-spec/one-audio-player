@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=uwaudio
+Description=Player boot screen
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/uwaudio
+ScriptFile=/usr/share/plymouth/themes/uwaudio/uwaudio.script

@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en" class="BG-black TH-dark NO-LINEIN NO-CD" style="background:#000">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c" id="theme-color">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-512.png">
+<link rel="icon" href="icon-512.png">
+<title>One Audio Player</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="wdefs"></defs></svg>
+
+<!-- ============ first start: Wi-Fi ============ -->
+<section id="setup" class="screen" hidden>
+  <div class="setup-step center" data-step="lang" hidden>
+    <div class="cap">Language</div>
+    <h1 class="big">Hello</h1>
+    <div class="lang-grid" id="wz-langs"></div>
+    <button class="pill solid" id="wz-lang-next">Continue</button>
+  </div>
+  <div class="setup-step center" data-step="welcome" hidden>
+    <div class="cap">One Audio Player</div>
+    <h1 class="big">Welcome</h1>
+    <p class="lead">Let’s set up your player. It takes about a minute.</p>
+    <div class="wz-actions center"><button class="link dim" id="wz-welcome-back"><i data-ic="back"></i>Back</button><button class="pill solid" id="wz-start">Get started</button></div>
+  </div>
+  <div class="setup-step" data-step="list">
+    <div class="setup-intro">
+      <div class="cap">Welcome</div>
+      <h1 class="big">Let’s get you<br>connected</h1>
+      <p class="lead">Pick your Wi-Fi network. You only need to do this once.</p>
+      <button class="link" id="to-phone" hidden style="display:none"><i data-ic="phone"></i>Set up from my phone instead</button>
+      <button class="pill nwz-only" id="setup-close"><i data-ic="back"></i>Back</button>
+      <div class="wz-only wz-row"><button class="link dim" id="wifi-back"><i data-ic="back"></i>Back</button><button class="link dim" id="wifi-skip">Skip for now</button></div>
+    </div>
+    <div class="setup-list">
+      <div class="row-head"><span class="cap">Networks nearby</span><button class="ghost" id="wifi-rescan"><i data-ic="refresh"></i>Scan</button></div>
+      <div id="wifi-list" class="wifi-list"></div>
+      <button class="link dim" id="wifi-other">Other network…</button>
+    </div>
+  </div>
+  <div class="setup-step" data-step="pass" hidden>
+    <div class="pass-row">
+      <button class="icon" id="pass-back" aria-label="Back"><i data-ic="back"></i></button>
+      <div class="pass-title"><div class="cap">Password for</div><div id="pass-ssid" class="h2"></div>
+        <label class="field" id="ssid-field" hidden><span class="cap">Network name</span><input id="ssid-in" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>
+      <label class="sr" for="pass-in">Wi-Fi password</label>
+      <input id="pass-in" type="password" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <button class="icon" id="pass-eye" aria-label="Show password"><i data-ic="eye"></i></button>
+      <button class="pill solid" id="pass-go">Connect</button>
+    </div>
+    <p id="pass-msg" class="msg"></p>
+  </div>
+  <div class="setup-step" data-step="phone" hidden>
+    <div class="setup-intro wide">
+      <button class="link dim" id="phone-back"><i data-ic="back"></i>Back to the list</button>
+      <div class="cap">Set up from your phone</div>
+      <ol class="steps">
+        <li>Scan the code with your phone camera.</li>
+        <li>Your phone joins <b id="hs-ssid"></b>.</li>
+        <li>Open <b>http://10.42.0.1</b> and choose your home Wi-Fi.</li>
+      </ol>
+      <p class="dim small">No camera? Join the network by hand. Password: <b id="hs-pass"></b></p>
+    </div>
+    <div id="qr" class="qr" role="img" aria-label="QR code to join the setup network"></div>
+  </div>
+  <div class="setup-step center" data-step="busy" hidden>
+    <div class="spinner"></div><h2 class="h1" id="busy-msg">Connecting…</h2>
+  </div>
+  <div class="setup-step" data-step="name" hidden>
+    <div class="setup-intro">
+      <div class="cap">Your player</div>
+      <h1 class="big">Give it<br>a name</h1>
+      <p class="lead">This is how it shows up in AirPlay and Bluetooth.</p>
+    </div>
+    <div class="wz-form">
+      <label class="field"><span class="cap">Name</span><input id="wz-name" maxlength="40" autocomplete="off" autocapitalize="words" spellcheck="false"></label>
+      <p id="wz-name-msg" class="msg"></p>
+      <div class="wz-actions"><button class="link dim" id="wz-name-back"><i data-ic="back"></i>Back</button><button class="pill solid" id="wz-name-next">Next</button></div>
+    </div>
+  </div>
+  <div class="setup-step" data-step="where" hidden>
+    <div class="setup-intro">
+      <div class="cap">Weather</div>
+      <h1 class="big">Where are<br>you?</h1>
+      <p class="lead">For the weather on the clock screen. You can change it later in Settings.</p>
+    </div>
+    <div class="wz-form">
+      <div class="wz-seg"><button class="pill on" id="wz-loc-auto">Find me automatically</button><button class="pill" id="wz-loc-city">Choose a city</button></div>
+      <label class="field" id="wz-city-f" hidden><span class="cap">City</span><input id="wz-city" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="e.g. Budapest"></label>
+      <div class="sug" id="wz-sug" hidden></div>
+      <p id="wz-where-msg" class="msg"></p>
+      <div class="wz-actions"><button class="link dim" id="wz-where-back"><i data-ic="back"></i>Back</button><button class="pill solid" id="wz-where-next">Next</button></div>
+    </div>
+  </div>
+  <div class="setup-step center" data-step="ready" hidden>
+    <div class="ring"><i data-ic="check"></i></div>
+    <h1 class="h1">You’re all set</h1>
+    <p class="lead" id="wz-sum"></p>
+    <button class="pill solid" id="wz-finish">Start listening</button>
+  </div>
+  <div class="wz-dots" id="wz-dots" hidden><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="setup-step center" data-step="done" hidden>
+    <div class="ring"><i data-ic="check"></i></div>
+    <h1 class="h1">Connected</h1>
+    <p class="lead" id="done-msg"></p>
+    <button class="pill solid" id="done-go">Start listening</button>
+  </div>
+</section>
+
+<!-- ============ home (nothing playing) ============ -->
+<section id="home" class="screen" hidden>
+  <div class="home-head">
+    <div class="h-greet"><div class="cap" id="h-cap">Good evening</div><div class="h-brand" aria-label="One Audio Player"><div class="bm"><span class="bm-one"><b class="bm-o">o</b>ne</span><span class="bm-os"><i>TM</i></span></div><div class="bm-sub">audio player</div></div></div>
+    <span class="home-ic">
+      <button class="now-chip" id="h-now" hidden><span class="nc-art" id="h-now-art"></span><span class="nc-txt"><span class="nc-l"><span class="eq"><i></i><i></i><i></i><i></i><i></i></span><span id="h-now-s"></span></span><b id="h-now-t"></b></span></button>
+      <button class="icon h-pw" id="h-power" aria-label="Restart or shut down"><i data-ic="power"></i></button>
+      <button class="icon" data-open="settings" aria-label="Settings"><i data-ic="gear"></i></button>
+    </span>
+  </div>
+  <div class="wgrid">
+    <div class="w w-clock" id="w-clock"><span id="h-time">--:--</span><small id="h-ampm"></small></div>
+    <div class="w w-wx" id="w-wx"><div class="wx-now"><b class="w-t">Weather</b><div class="wx-main"><span class="ci" id="wx-ic"></span><span><span id="wx-t">--°</span><small id="wx-mm"></small></span></div><small id="wx-city"></small></div><div class="wx-fc" id="wx-fc"></div></div>
+    <button class="tile w" data-tile="radio"><i data-ic="radio"></i><span><b>Radio</b><small id="t-radio">Stations</small></span></button>
+    <button class="tile w" data-tile="music"><i data-ic="folder"></i><span><b>My music</b><small id="t-music">USB · network folder</small></span></button>
+    <button class="tile w" data-tile="artists"><i data-ic="mic"></i><span><b>Artists</b><small>All artists</small></span></button>
+    <div class="w w-cal" id="w-cal"><div class="cal-day"><small id="cal-wd"></small><b id="cal-d"></b><small id="cal-m"></small></div><div class="cal-grid" id="cal-grid"></div></div>
+    <button class="tile w" data-tile="airplay"><i data-ic="airplay"></i><span><b>AirPlay 2</b><small>iPhone · iPad · Mac</small></span></button>
+    <button class="tile w" data-tile="upnp"><i data-ic="tidal"></i><span><b>Tidal · Qobuz</b><small>Play from mConnect</small></span></button>
+    <button class="tile w" data-tile="bluetooth"><i data-ic="bt"></i><span><b>Bluetooth</b><small id="t-bt">Pair your phone</small></span></button>
+    <button class="tile w" data-tile="lists"><i data-ic="list"></i><span><b>Playlists</b><small>Your lists</small></span></button>
+  </div>
+  <p class="hint" id="home-hint"></p>
+  <!-- icon home (Settings → Display → Home screen: Icons) -->
+  <div class="ih" id="ih">
+    <div class="ih-bar">
+      <img class="ih-logo" src="logo-one.png" alt="one">
+      <b id="ih-time">--:--</b><span class="ih-wx" id="ih-wx"></span><button class="ih-b ih-vol" id="ih-volb" aria-label="Volume"><span id="ih-vol" class="vbars"></span></button>
+      <span class="ih-r">
+        <button class="now-chip" id="ih-now" hidden><span class="nc-art" id="ih-now-art"></span><span class="nc-txt"><span class="nc-l"><span class="eq"><i></i><i></i><i></i><i></i><i></i></span><span id="ih-now-s"></span></span><b id="ih-now-t"></b></span></button>
+        <button class="ih-b ih-bt" id="ih-bt" aria-label="Bluetooth on / off"><i data-ic="bt"></i></button><button class="ih-b ih-wifi" id="ih-wifi" aria-label="Wi-Fi settings"><i data-ic="wifi"></i></button>
+        <button class="icon h-pw" id="ih-power" aria-label="Restart or shut down"><i data-ic="power"></i></button>
+      </span>
+    </div>
+    <div class="ih-row" id="ih-row">
+      <button class="ih-ap" data-tile="music" style="--c:#ff9500"><span class="ih-ic"><i data-ic="folder"></i></span><span class="ih-l">My music</span></button>
+      <button class="ih-ap" data-tile="radio" style="--c:#ff2d55"><span class="ih-ic"><i data-ic="radio"></i></span><span class="ih-l">Radio</span></button>
+      <button class="ih-ap" data-tile="artists" style="--c:#ff6b3d"><span class="ih-ic"><i data-ic="mic"></i></span><span class="ih-l">Artists</span></button>
+      <button class="ih-ap" data-tile="lists" style="--c:#af52de"><span class="ih-ic"><i data-ic="list"></i></span><span class="ih-l">Playlists</span></button>
+      <button class="ih-ap" data-tile="settings" style="--c:#8e8e93"><span class="ih-ic"><i data-ic="gear"></i></span><span class="ih-l">Settings</span></button>
+      <button class="ih-ap" data-tile="cd" style="--c:#1b9aa8"><span class="ih-ic"><i data-ic="cd"></i></span><span class="ih-l">CD</span></button>
+      <button class="ih-ap" data-tile="phono" style="--c:#c8873a"><span class="ih-ic"><i data-ic="vinyl"></i></span><span class="ih-l">Turntable</span></button>
+      <button class="ih-ap" data-tile="airplay" style="--c:#0a84ff"><span class="ih-ic"><i data-ic="airplay"></i></span><span class="ih-l">AirPlay 2</span></button>
+      <button class="ih-ap" data-tile="upnp" style="--c:#00c7be"><span class="ih-ic"><i data-ic="tidal"></i></span><span class="ih-l">Tidal · Qobuz</span></button>
+      <button class="ih-ap" data-tile="bluetooth" style="--c:#5e5ce6"><span class="ih-ic"><i data-ic="bt"></i></span><span class="ih-l">Bluetooth</span></button>
+    </div>
+    <div class="ih-dots" id="ih-dots"></div>
+  </div>
+</section>
+
+<!-- ============ player ============ -->
+<section id="player" class="screen" hidden>
+  <div class="p-amb" aria-hidden="true"><i id="amb-a"></i><i id="amb-b"></i></div>
+  <div class="p-art-box">
+  <div class="p-art" id="p-art">
+    <img class="cv" id="cv-a" alt="" draggable="false"><img class="cv" id="cv-b" alt="" draggable="false">
+    <div class="cv-ph" id="cv-ph"></div>
+  </div>
+  </div>
+  <canvas class="p-sbg" id="p-sbg" aria-hidden="true"></canvas>
+    <div class="p-arm" id="p-arm" aria-hidden="true"><i><svg viewBox="-12 -18 24 90" aria-hidden="true"><defs>
+    <linearGradient id="arm-w" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="var(--ad)"/><stop offset=".35" stop-color="var(--al)"/><stop offset="1" stop-color="var(--ad)"/></linearGradient>
+    <linearGradient id="arm-m" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="var(--al)"/><stop offset="1" stop-color="var(--am)"/></linearGradient></defs>
+    <g fill="none"><path d="M0-6V41C0 48.5-.8 51-4.2 57.6" stroke="var(--ad)" stroke-width="1.9"/><path d="M0-6V41C0 48.5-.8 51-4.2 57.6" stroke="var(--am)" stroke-width="1.37"/><path d="M0-6V41C0 48.5-.8 51-4.2 57.6" stroke="var(--al)" stroke-width=".57" transform="translate(-.18 0)"/></g>
+    <rect x="-2.7" y="-12.4" width="5.4" height="6.6" rx="1.1" fill="url(#arm-w)"/><rect x="-2.7" y="-8" width="5.4" height=".7" fill="var(--ac)"/>
+    <circle r="4.3" fill="url(#arm-m)"/><circle r="1.55" fill="var(--ah)"/>
+    <g transform="translate(-4.2 57.6) rotate(26.5)"><path d="M-.95-1h1.9L2.05 1.6V10.6a1 1 0 0 1-1 1h-2.1a1 1 0 0 1-1-1V1.6z" fill="var(--as)"/><rect x="-2.05" y="9.3" width="4.1" height="1" fill="var(--at)"/></g>
+    <path class="hit" d="M0-13V41C0 48.5-.8 51-9 67.5" fill="none" stroke="transparent" stroke-width="11" stroke-linecap="round"/></svg></i></div>
+  <div class="pl-dots" id="pl-dots" aria-hidden="true"></div>
+  <div class="p-fmt cap" id="p-fmt"></div>
+  <div class="p-nav" id="p-nav"><button class="icon" id="p-back" aria-label="Back"><i data-ic="back"></i></button><button class="icon" data-open="home" aria-label="Home"><i data-ic="home"></i></button><button class="icon" id="p-reload" aria-label="Refresh"><i data-ic="refresh"></i></button></div>
+  <div class="p-top">
+    <span class="p-src cap" id="p-src"></span>
+    <span class="p-top-ic">
+      <button class="icon" id="p-back2" aria-label="Back"><i data-ic="back"></i></button>
+      <button class="icon" id="b-eq2" aria-label="Sound"><i data-ic="eq"></i></button>
+      <button class="icon" data-open="home" aria-label="Home"><i data-ic="home"></i></button>
+      <button class="icon" data-open="lib" aria-label="Library"><i data-ic="list"></i></button>
+      <button class="icon" data-open="settings" aria-label="Settings"><i data-ic="gear"></i></button>
+    </span>
+  </div>
+  <div class="p-info">
+    <div class="p-src cap" id="p-src2"></div>
+    <h1 class="p-title" id="p-title"></h1>
+    <p class="p-artist" id="p-artist"></p>
+    <p class="p-sub" id="p-sub"></p>
+    <button class="p-rec" id="b-rec" hidden></button>
+    <canvas class="p-spec" id="p-spec" aria-hidden="true"></canvas>
+  </div>
+  <div class="p-prog">
+    <div class="bar" id="bar"><i id="bar-fill"></i><b id="bar-tip"></b></div>
+    <div class="times"><span id="t-el"></span><span id="t-du"></span></div>
+    <div class="live" id="live"><span class="dot"></span>LIVE</div>
+  </div>
+  <div class="p-row">
+    <div class="p-ctl">
+      <button class="icon mode" id="b-shuf" aria-label="Shuffle"><i data-ic="shuffle"></i></button>
+      <button class="icon lg" id="b-prev" aria-label="Previous"><i data-ic="prev"></i></button>
+      <button class="play" id="b-play" aria-label="Play or pause"></button>
+      <button class="icon lg" id="b-next" aria-label="Next"><i data-ic="next"></i></button>
+      <button class="icon mode" id="b-rep" aria-label="Repeat"><i data-ic="repeat"></i></button>
+    </div>
+    <div class="p-side">
+      <button class="icon" id="b-eq" aria-label="Equalizer"><i data-ic="eq"></i></button>
+      <button class="icon" id="b-vol" aria-label="Volume"><i data-ic="vol"></i></button>
+      <button class="icon" id="b-tone" aria-label="Tone"><i data-ic="tone"></i></button>
+      <button class="icon" data-open="home" aria-label="Home"><i data-ic="home"></i></button>
+      <button class="icon" data-open="lib" aria-label="Library"><i data-ic="list"></i></button>
+      <button class="icon" data-open="settings" aria-label="Settings"><i data-ic="gear"></i></button>
+    </div>
+  </div>
+  <div class="p-vol-inline" id="vol-inline">
+    <i data-ic="vol"></i><input type="range" min="0" max="100" id="vol-range" aria-label="Volume">
+  </div>
+</section>
+
+<div id="hvol" class="hvol" role="dialog" aria-label="Volume"><div class="hvol-in">
+  <button class="icon" id="hvol-mute" aria-label="Mute"><i data-ic="vol"></i></button>
+  <div class="htrack" id="htrack"><i id="hfill"></i><b id="hknob"></b></div>
+  <span id="hval">0</span>
+</div></div>
+<div id="tone" class="hvol tone" role="dialog" aria-label="Tone"><div class="hvol-in tone-in">
+  <div class="tone-h"><span data-t="Tone">Tone</span><button id="tone-reset" data-t="Reset">Reset</button></div>
+  <div class="tone-r" data-k="bass"><span class="tone-l" data-t="Bass">Bass</span><div class="ttrack"><i></i><b></b></div><span class="tone-v">0 dB</span></div>
+  <div class="tone-r" data-k="treble"><span class="tone-l" data-t="Treble">Treble</span><div class="ttrack"><i></i><b></b></div><span class="tone-v">0 dB</span></div>
+  <div class="tone-note" id="tone-note"></div>
+</div></div>
+<div id="vol-pop" class="vol-pop" role="group" aria-label="Volume">
+  <div class="vtrack" id="vtrack"><i id="vfill"></i><b id="vknob"></b></div>
+  <span id="vval">0</span>
+</div>
+
+<!-- ============ library ============ -->
+<aside id="lib" class="lib">
+  <header>
+    <button class="icon only-full" id="lib-close" aria-label="Close"><i data-ic="back"></i></button>
+    <button class="icon" id="lib-find" aria-label="Search" hidden><i data-ic="search"></i></button>
+    <div class="lib-q" id="lib-q" hidden><input id="lib-qi" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"><span id="lib-qn"></span><button id="lib-qx" aria-label="Close"><i data-ic="close"></i></button></div>
+    <nav id="tabs">
+      <button data-tab="radio" class="on">RADIO</button><button data-tab="albums">ALBUMS</button>
+      <button data-tab="artists">ARTISTS</button><button data-tab="lists">LISTS</button><button data-tab="queue">QUEUE</button>
+    </nav>
+    <button class="now-chip l-now" id="l-now" hidden><span class="nc-art" id="l-now-art"></span><span class="nc-txt"><span class="nc-l"><span class="eq"><i></i><i></i><i></i><i></i><i></i></span><span id="l-now-s"></span></span><b id="l-now-t"></b></span></button>
+    <button class="icon" id="lib-back" aria-label="Back" hidden><i data-ic="back"></i></button>
+    <button class="icon" data-open="home" aria-label="Home"><i data-ic="home"></i></button>
+    <button class="icon" id="lib-scan" aria-label="Update library"><i data-ic="refresh"></i></button>
+    <button class="icon" id="lib-mode" aria-label="Big covers or list"><i data-ic="grid"></i></button>
+    <button class="icon lib-hide" id="lib-hide" aria-label="Close the list"><i data-ic="chev"></i></button>
+  </header>
+  <div class="crumb" id="crumb"><button class="icon sm" id="crumb-back" aria-label="Back"><i data-ic="back"></i></button><span id="crumb-t"></span><button class="pill sm" id="crumb-play">PLAY</button></div>
+  <ul id="list" class="list"></ul>
+</aside>
+
+<!-- ============ settings ============ -->
+<section id="settings" class="screen overlay" hidden>
+  <nav class="s-side" id="s-side" aria-label="Settings sections"></nav>
+  <div class="s-tabs" id="s-tabs"></div>
+  <div class="s-head">
+    <button class="icon" id="s-back" aria-label="Back"><i data-ic="back"></i></button>
+    <h1 class="h1" id="s-title">Settings</h1>
+  </div>
+  <div class="s-body" id="s-body"></div>
+  <div class="s-foot" id="s-foot"></div>
+</section>
+
+<!-- ============ clock / weather screen ============ -->
+<div class="fcard" id="f-now" role="group" aria-label="Now playing" hidden>
+  <span class="fc-art" id="f-now-art"></span>
+  <div class="fc-m"><b id="f-now-t"></b><span class="fc-s" id="f-now-s"></span>
+    <div class="fc-c"><button data-f="previous" aria-label="Previous"><i data-ic="prev"></i></button><button data-f="toggle" id="f-play" aria-label="Play or pause"><i data-ic="pause"></i></button><button data-f="next" aria-label="Next"><i data-ic="next"></i></button></div></div>
+  <div class="fc-r"><button data-f="stop" aria-label="Stop and close"><i data-ic="close"></i></button><button data-f="hide" aria-label="Hide"><i data-ic="tuck"></i></button></div>
+</div>
+<button class="fc-line" id="f-line" aria-label="Show the small player" hidden><i></i></button>
+<div id="vuscr" class="vuscr" aria-hidden="true"><canvas id="vu-cv"></canvas><div class="vu-dots" id="vu-dots"></div><button class="vu-back" id="vu-back" aria-label="Back" hidden><i data-ic="back"></i></button></div>
+<div id="standby" aria-hidden="true"></div>
+<div id="saver" class="saver" aria-hidden="true">
+  <div class="saver-in" id="saver-in">
+    <div class="s-left">
+      <svg id="c-analog" class="c-analog" viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="96" class="a-ring"/>
+        <g id="a-ticks"></g>
+        <line id="a-h" x1="100" y1="100" x2="100" y2="52" class="a-h"/>
+        <line id="a-m" x1="100" y1="100" x2="100" y2="22" class="a-m"/>
+        <line id="a-s" x1="100" y1="114" x2="100" y2="16" class="a-s"/>
+        <circle cx="100" cy="100" r="2.6" class="a-c"/>
+      </svg>
+      <div id="c-time" class="c-time">--:--</div><div id="c-date" class="c-date"></div>
+      <div id="c-line" class="c-line"></div>
+    </div>
+    <div class="s-right" id="c-right" hidden>
+      <div class="c-now"><div id="c-icon" class="c-icon"></div><div><div id="c-temp" class="c-temp"></div><div id="c-desc" class="c-desc"></div></div></div>
+      <div id="c-meta" class="c-meta"></div>
+      <div id="c-sun" class="c-sun"></div>
+      <div id="c-fc" class="c-fc"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ on-screen keyboard (device screen only) ============ -->
+<div id="osk" class="osk" hidden></div>
+<div id="toast" class="toast" role="status"></div>
+<div id="offline" class="offline">Reconnecting…</div>
+
+<script src="i18n.js"></script>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+<script src="vinyl.js"></script>
+<script src="cd.js"></script>
+<!--addons-->
+</body>
+</html>

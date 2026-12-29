@@ -1,0 +1,29 @@
+One Audio Player
+Copyright (c) 2026 Robert Mezei (DIYprojects3D) - contact: diyprojects3d@gmail.com
+
+The One Audio Player app (the files in this package written by DIYprojects3D) and the
+images built with it may be used free of charge for personal, non-commercial use only.
+
+You may NOT, without written permission:
+  - sell it, or sell devices with it installed,
+  - use it in a business or any commercial setting.
+
+Sharing the unchanged image or package free of charge is allowed. You may read the source code and change it for
+your own player.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY
+ARISING FROM THE USE OF THE SOFTWARE, TO THE EXTENT PERMITTED BY LAW.
+
+Third-party open-source components (Raspberry Pi OS / Debian packages, MPD, Shairport Sync, NQPTP,
+upmpdcli, BlueZ, bluez-alsa, CamillaDSP, Chromium, cage, Plymouth, Python, NumPy, Pillow,
+the Inter typeface and others) are NOT covered by this licence: each keeps its own licence.
+Their licence texts are on the device in /usr/share/doc/<package>/copyright.
+The source code of the GPL / LGPL components can be requested at diyprojects3d@gmail.com
+for three years after each release.
+
+AirPlay is a trademark of Apple Inc. This product contains an independent, unofficial
+AirPlay-compatible receiver and is not certified or endorsed by Apple.
+
+Album covers: looked up with the Last.fm API (non-commercial use; this product uses the Last.fm API
+but is not endorsed or certified by Last.fm), MusicBrainz and the Cover Art Archive.

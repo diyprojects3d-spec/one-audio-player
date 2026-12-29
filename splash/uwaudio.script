@@ -1,0 +1,62 @@
+// "one" flows in, then "player"; a soft light glides along a hairline while starting.
+// Shutdown / reboot: the same wordmark with "shutting down".
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+W = Window.GetWidth(); H = Window.GetHeight();
+mode = Plymouth.GetMode();
+down = (mode == "shutdown" || mode == "reboot");
+
+one = Sprite(Image("one.png"));
+ply = Sprite(Image("player.png"));
+trk = Sprite(Image("track.png"));
+glo = Sprite(Image("glow.png"));
+if (down) sub = Sprite(Image("bye.png"));
+
+oneW = one.GetImage().GetWidth(); oneH = one.GetImage().GetHeight();
+plyW = ply.GetImage().GetWidth(); plyH = ply.GetImage().GetHeight();
+trkW = trk.GetImage().GetWidth(); gloW = glo.GetImage().GetWidth();
+
+gap = 14;
+total = oneH + gap + plyH;
+top = H / 2 - total / 2 - 20;
+oneX = W / 2 - oneW / 2;
+plyX = W / 2 - plyW / 2;
+plyY = top + oneH + gap;
+lineY = plyY + plyH + 34;
+trk.SetX(W / 2 - trkW / 2); trk.SetY(lineY);
+if (down) { sub.SetX(W / 2 - sub.GetImage().GetWidth() / 2); sub.SetY(lineY + 22); }
+
+one.SetOpacity(0); ply.SetOpacity(0); trk.SetOpacity(0); glo.SetOpacity(0);
+if (down) sub.SetOpacity(0);
+
+fun ease(x) {            // 0..1, smooth ease-out
+  if (x < 0) return 0;
+  if (x > 1) return 1;
+  return 1 - (1 - x) * (1 - x) * (1 - x);
+}
+
+t = 0;
+fun refresh() {
+  t++;
+  a = ease(t / 70);                 // "one"
+  // after it has come in, it gently breathes: a little fainter, then bright again (~4 s)
+  br = 1;
+  if (t > 110) br = 0.78 + 0.22 * Math.Cos((t - 110) * 3.14159 / 100);
+  one.SetOpacity(a * br);
+  one.SetX(oneX); one.SetY(top + 26 * (1 - a));
+  b = ease((t - 35) / 70);          // "player"
+  ply.SetOpacity(b * 0.95);
+  ply.SetX(plyX); ply.SetY(plyY + 16 * (1 - b));
+  c = ease((t - 80) / 60);          // hairline
+  trk.SetOpacity(c);
+  if (down) sub.SetOpacity(ease((t - 60) / 60));
+  // the light: glides left to right every ~3 s, fading in and out at the ends
+  if (t > 100) {
+    p = ((t - 100) % 150) / 150;
+    x = W / 2 - trkW / 2 - gloW / 2 + p * trkW;
+    e = Math.Sin(p * 3.14159);
+    glo.SetX(x); glo.SetY(lineY);
+    glo.SetOpacity(e * c);
+  }
+}
+Plymouth.SetRefreshFunction(refresh);
