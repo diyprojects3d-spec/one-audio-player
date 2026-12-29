@@ -1,13 +1,11 @@
-"""Radio station list: seeding on first start, checking streams, finding logos, adding stations."""
+"""Radio station list: checking streams, finding logos, adding stations."""
 import io, json, os, re, threading, time, unicodedata, urllib.parse, urllib.request
 import sources as SRC
 
-SEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "stations-seed.json")
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux aarch64) OneAudioPlayer/1.0 (diyprojects3d@gmail.com)"}
 # more mirrors (all.api picks a working one; de1 is being retired)
 RB_HOSTS = ("all.api.radio-browser.info", "de2.api.radio-browser.info", "nl1.api.radio-browser.info",
             "at1.api.radio-browser.info", "fi1.api.radio-browser.info", "de1.api.radio-browser.info")
-STATUS = {"running": False, "msg": ""}
 
 
 def _get(url, timeout=10, maxbytes=None):
@@ -259,13 +257,11 @@ def upgrade_tiles(max_age=86400):
                 except Exception:
                     pass
             if not os.path.exists(out) or (os.path.exists(mark) and time.time() - os.path.getmtime(mark) > max_age):
-                STATUS["msg"] = "Finding logo for " + st["name"]
                 make_logo(st, force=True)
                 if os.path.exists(mark):
                     os.utime(mark)
         except Exception as e:
             print("logo", st.get("name"), e)
-    STATUS["msg"] = ""
 
 
 def save_uploaded_logo(sid, data):
@@ -329,152 +325,10 @@ def search(q, country=None):
     return out[:50]
 
 
-# ---------------------------------------------------------------- first start: seed list
-SEED_VER = 8   # UK, US, German and international stations
-
-
-def _from_seed(w):
-    """Seed entry -> station dict with a working stream (or None)."""
-    url = w.get("url")
-    meta = {}
-    if not url or not stream_ok(url):
-        url = None
-        keys = [norm(k) for k in w.get("match", [w["name"]])]
-        cands = [s for s in rb_search(w.get("search", w["name"]), w.get("country"))
-                 if any(k in norm(s.get("name")) for k in keys)]
-        # prefer the copies of the station that send song titles, then the best bitrate
-        cands.sort(key=lambda s: -(s.get("bitrate") or 0))
-        good = []                                   # stop after 4 working copies (it tested all, ~2 min a station)
-        for s in cands:
-            u = s.get("url_resolved") or s.get("url")
-            if u and stream_ok(u):
-                good.append(s)
-                if len(good) >= 4:
-                    break
-        good.sort(key=lambda s: not icy_meta(s.get("url_resolved") or s.get("url")))
-        if good:
-            s = good[0]
-            url, meta = s.get("url_resolved") or s.get("url"), {"homepage": s.get("homepage"), "favicon": s.get("favicon"), "genre": (s.get("tags") or "")[:60]}
-    if not url:
-        print("station skipped:", w["name"])
-        return None
-    st = {"id": slug(w["name"]), "name": w["name"], "url": url, "country": w.get("country", ""),
-          "genre": w.get("genre") or meta.get("genre", ""), "homepage": w.get("homepage") or meta.get("homepage") or "",
-          "favicon": w.get("favicon") or meta.get("favicon") or ""}
-    for k in ("np", "hires"):
-        if w.get(k):
-            st[k] = w[k]
-    return st
-
-
-def _better_stream(st):
-    """A station without song titles: look for another copy of it on radio-browser that has them."""
-    if st.get("np") or st.get("hires") or "talk" in (st.get("genre") or "").lower():
-        return None
-    key = norm(st["name"])
-    for s in rb_search(st["name"], st.get("country") or None):
-        u = s.get("url_resolved") or s.get("url")
-        if u and u != st["url"] and norm(s.get("name")).startswith(key) and stream_ok(u) and icy_meta(u):
-            return u
-    return None
-
-
-def seed():
-    """Build the starting list from data/stations-seed.json: test every stream, look up missing
-    or broken ones by name, then fetch logos. Runs once in the background; a newer seed list
-    (SEED_VER) adds its new stations and updates the ones marked "update"."""
-    if STATUS["running"]:
-        return
-    resquare_logos()
-    done_flag = os.path.join(SRC.DATA, "stations.seeded")
-    ver_file = os.path.join(SRC.DATA, "stations.seedver")
-    try:
-        ver = int(open(ver_file).read().strip() or 0)
-    except (OSError, ValueError):
-        ver = 1 if os.path.exists(done_flag) else 0
-    lst = SRC.stations() or []
-    first = not os.path.exists(done_flag) and not (lst and not os.path.exists(os.path.join(SRC.DATA, "stations.seeding")))
-    if not first and ver >= SEED_VER:
-        return
-    open(os.path.join(SRC.DATA, "stations.seeding"), "w").close()
-    STATUS.update(running=True, msg="Setting up radio stations…")
-    try:
-        try:
-            with open(SEED, encoding="utf-8") as f:
-                wanted = json.load(f)
-        except (OSError, ValueError):
-            wanted = []
-        have = {x["id"]: x for x in lst}
-        new_top = []
-        # check the stations that need it six at a time (one by one took about an hour for 50)
-        todo = []
-        for w in wanted:
-            sid = slug(w["name"]); old = have.get(sid)
-            if old and not (w.get("update") and ver < SEED_VER and w.get("url") and old.get("url") != w["url"]):
-                continue
-            if not old and not first and (w.get("since") or 1) <= ver:
-                continue
-            todo.append(w)
-        pre = {}
-        if todo:
-            import concurrent.futures as CF
-            STATUS["msg"] = f"Checking {len(todo)} stations…"
-            def job(w):
-                st = _from_seed(w)
-                if st and not have.get(st["id"]) and not st.get("np") and not st.get("hires") and not icy_meta(st["url"]):
-                    u = _better_stream(st)
-                    if u:
-                        st["url"] = u
-                return w["name"], st
-            with CF.ThreadPoolExecutor(max_workers=6) as ex:
-                for name, st in ex.map(job, todo):
-                    pre[name] = st
-        for w in wanted:
-            sid = slug(w["name"])
-            old = have.get(sid)
-            if old and not (w.get("update") and ver < SEED_VER and w.get("url") and old.get("url") != w["url"]):
-                for k in ("np", "hires"):
-                    if w.get(k) and old.get(k) != w[k]:
-                        old[k] = w[k]
-                continue
-            if not old and not first and (w.get("since") or 1) <= ver:
-                continue  # the user removed it earlier – leave it out
-            st = pre.get(w["name"]) if w["name"] in pre else _from_seed(w)
-            if not st:
-                continue
-            if old:
-                old.update({k: v for k, v in st.items() if k != "id"})
-            elif not first and w.get("top"):
-                new_top.append(st)
-            else:
-                lst.append(st)
-            SRC.save_stations(new_top + lst)
-        lst = new_top + lst
-        # stations that never send song titles: try to find a copy that does
-        if ver < 2:
-            for st in lst:
-                if not st.get("np") and not st.get("hires") and not icy_meta(st["url"]):
-                    STATUS["msg"] = "Looking for song titles: " + st["name"]
-                    u = _better_stream(st)
-                    if u:
-                        print("station", st["name"], "now", u)
-                        st["url"] = u
-        SRC.save_stations(lst)
-        for st in lst:
-            STATUS["msg"] = "Finding logo for " + st["name"]
-            make_logo(st)
-        open(done_flag, "w").close()
-        open(ver_file, "w").write(str(SEED_VER))
-    finally:
-        STATUS.update(running=False, msg="")
-        try:
-            os.remove(os.path.join(SRC.DATA, "stations.seeding"))
-        except OSError:
-            pass
-
-
-def start_seed():
+# ---------------------------------------------------------------- at start
+def start():
+    """a new player has no stations: everybody adds their own. Here only the logos are looked after."""
     def run():
-        seed()
+        resquare_logos()
         upgrade_tiles()
     threading.Thread(target=run, daemon=True).start()

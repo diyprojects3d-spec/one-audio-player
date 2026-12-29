@@ -1,21 +1,30 @@
 # One Audio Player
 
 A music player for the Raspberry Pi with a touch screen: your own music, radio, CD and streaming from the phone in one
-simple screen. Made as a hobby by DIYprojects3D, to go with 3D-printed hi-fi housings.
+simple screen.
+
+I designed it for my own audio streamers. The 3D-print plans for them are on Cults3D under **DIYprojects3D**:
+https://cults3d.com/en/users/diyprojects3d
+
+Coming soon: the plans for the new **ultrawide player**. The software was originally designed for this streamer, but it is
+optimized for the others too, down to a small 5" screen (800 × 480).
+
+You can make it your own in many ways: player looks, VU meters, spectrum, clock, icon styles, equalizer, LED strip and
+more. And more interesting things are on the way!
 
 **Status: 0.8 – early version.** It is in daily use on several players, but there will be mistakes. Please report them (see below).
 
 ## What it can do
 
 - **My music** from the player itself, USB sticks and disks, and network shares; FLAC, WAV, ALAC, DSD, MP3, AAC …
-- **Radio**: a list to start with, search by country or name, song titles and covers
+- **Radio**: search by country or name and build your own list, song titles and covers
 - **AirPlay 2** (independent receiver), **Bluetooth**, **UPnP / OpenHome** for apps such as mConnect or BubbleUPnP
 - **CD**: play and copy your own CDs with a USB drive
 - **Records**: play a turntable through a USB input, and record it for your own use
 - Several player looks, VU meters, spectrum, a clock and weather screen, an LED strip in the colours of the cover
 - Equalizer, bit-perfect output, many DAC boards
 - Runs on screens from 800 × 480 to 1600 × 600 and more, and in the browser of any phone or computer at home
-- 23 languages (some newer texts are still in English)
+- 21 languages (some newer texts are still in English)
 
 ## What you need
 
@@ -24,7 +33,16 @@ simple screen. Made as a hobby by DIYprojects3D, to go with 3D-printed hi-fi hou
 - a DAC board, USB DAC or HDMI for the sound
 - a touch screen (or none: then use it from the phone)
 
-## Installing
+## Installing with the SD card image (easiest)
+
+1. Download the file ending in `.img.xz` from [Releases](https://github.com/diyprojects3d-spec/one-audio-player/releases/latest).
+2. In Raspberry Pi Imager choose **Use custom** and pick the file. Do not apply any OS settings.
+3. Write it to a microSD card (16 GB or more), put the card in the player and switch it on.
+4. Follow the steps on the screen: language, Wi-Fi, name, sound card, town.
+
+Made and tested on a Raspberry Pi 5. For safety the image has no user account for signing in over SSH.
+
+## Installing by hand
 
 1. Write **Raspberry Pi OS Lite (64-bit)** to the card with Raspberry Pi Imager. In its settings, set a user name and
    password, your Wi-Fi, and switch SSH on.
@@ -58,7 +76,8 @@ installed, and if a new version does not start, the one before comes back by its
 
 ## Problems, ideas, support
 
-Write to **diyprojects3d@gmail.com** and add the version (Settings → System & updates).
+I look forward to your feedback and ideas: **diyprojects3d@gmail.com**. For a problem, please add the version
+(Settings → System & updates).
 If you like the player, you can support the work on it: https://ko-fi.com/diyprojects3d
 
 ## Licence

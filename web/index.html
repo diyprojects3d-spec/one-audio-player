@@ -84,15 +84,24 @@
       <div class="wz-actions"><button class="link dim" id="wz-name-back"><i data-ic="back"></i>Back</button><button class="pill solid" id="wz-name-next">Next</button></div>
     </div>
   </div>
+  <div class="setup-step" data-step="dac" hidden>
+    <div class="setup-intro">
+      <div class="cap">Sound card</div>
+      <h1 class="big">Which<br>sound card?</h1>
+      <p class="lead">Choose the board or DAC your player uses. You can change it later in Settings.</p>
+      <p id="wz-dac-msg" class="msg"></p>
+      <div class="wz-actions"><button class="link dim" id="wz-dac-back"><i data-ic="back"></i>Back</button><button class="link dim" id="wz-dac-skip">Skip for now</button><button class="pill solid" id="wz-dac-next">Next</button></div>
+    </div>
+    <div class="setup-list"><div id="wz-dacs" class="radio-list wz-dacs"></div></div>
+  </div>
   <div class="setup-step" data-step="where" hidden>
     <div class="setup-intro">
       <div class="cap">Weather</div>
       <h1 class="big">Where are<br>you?</h1>
-      <p class="lead">For the weather on the clock screen. You can change it later in Settings.</p>
+      <p class="lead">For the weather on the clock screen. Leave it empty if you do not want it; you can change it later in Settings.</p>
     </div>
     <div class="wz-form">
-      <div class="wz-seg"><button class="pill on" id="wz-loc-auto">Find me automatically</button><button class="pill" id="wz-loc-city">Choose a city</button></div>
-      <label class="field" id="wz-city-f" hidden><span class="cap">City</span><input id="wz-city" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="e.g. Budapest"></label>
+      <label class="field" id="wz-city-f"><span class="cap">City</span><input id="wz-city" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="e.g. Budapest"></label>
       <div class="sug" id="wz-sug" hidden></div>
       <p id="wz-where-msg" class="msg"></p>
       <div class="wz-actions"><button class="link dim" id="wz-where-back"><i data-ic="back"></i>Back</button><button class="pill solid" id="wz-where-next">Next</button></div>
@@ -102,9 +111,10 @@
     <div class="ring"><i data-ic="check"></i></div>
     <h1 class="h1">You’re all set</h1>
     <p class="lead" id="wz-sum"></p>
+    <p class="lead" id="wz-re" hidden>For the sound card the player restarts once now (about 30 seconds).</p>
     <button class="pill solid" id="wz-finish">Start listening</button>
   </div>
-  <div class="wz-dots" id="wz-dots" hidden><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="wz-dots" id="wz-dots" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="setup-step center" data-step="done" hidden>
     <div class="ring"><i data-ic="check"></i></div>
     <h1 class="h1">Connected</h1>
@@ -132,7 +142,7 @@
     <div class="w w-cal" id="w-cal"><div class="cal-day"><small id="cal-wd"></small><b id="cal-d"></b><small id="cal-m"></small></div><div class="cal-grid" id="cal-grid"></div></div>
     <button class="tile w" data-tile="airplay"><i data-ic="airplay"></i><span><b>AirPlay 2</b><small>iPhone · iPad · Mac</small></span></button>
     <button class="tile w" data-tile="upnp"><i data-ic="tidal"></i><span><b>Tidal · Qobuz</b><small>Play from mConnect</small></span></button>
-    <button class="tile w" data-tile="bluetooth"><i data-ic="bt"></i><span><b>Bluetooth</b><small id="t-bt">Pair your phone</small></span></button>
+    <button class="tile w" data-tile="bluetooth"><i data-ic="bt"></i><span><b>Bluetooth</b><small id="t-bt">Pair a device</small></span></button>
     <button class="tile w" data-tile="lists"><i data-ic="list"></i><span><b>Playlists</b><small>Your lists</small></span></button>
   </div>
   <p class="hint" id="home-hint"></p>

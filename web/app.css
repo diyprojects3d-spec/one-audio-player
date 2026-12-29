@@ -1305,7 +1305,6 @@ html.TH-light:not(.L-portrait) .lib header #tabs button.on { background: #6a6a72
 /* voltage pill */
 #pwr { position: fixed; bottom: 8px; left: 10px; z-index: 9000; pointer-events: none; font: 600 13px/1 Inter, system-ui, sans-serif;
   padding: 5px 10px; border-radius: 999px; background: rgba(0,0,0,.55); color: #cfd; border: 1px solid rgba(255,255,255,.18); letter-spacing: .02em; }
-#pwr.mid { color: #ffd34d; border-color: rgba(255,211,77,.5); }
 #pwr.low { color: #fff; background: #c62020; border-color: #ff6b6b; }
 
 /* light mode is back – soft grey background, dark text (Settings → Display → Background → Light) */
@@ -2516,7 +2515,7 @@ html.lib-full .lib header > #lib-find:not([hidden]) { display: grid; margin-righ
 .lib-q input::placeholder { color: rgba(255,255,255,.5); }
 #lib-qn { color: rgba(255,255,255,.55); font-size: max(14px, calc(var(--u) * 3)); font-variant-numeric: tabular-nums; }
 #lib-qx { display: grid; place-items: center; width: calc(var(--cbtn, 48px) - 8px); height: 100%; background: none; border: 0; color: #fff; padding: 0; } #lib-qx .ic { width: 22px; height: 22px; }
-#list > li.find-no { padding-top: 40px; } .find-no .pill { margin-top: 14px; font-size: max(15px, var(--f2)) !important; }
+#list > li.find-no { padding-top: 40px; } #list > li.none-yet { padding-top: max(40px, 18vh); font-size: max(18px, var(--f3)); } .none-yet .pill { margin-top: 18px; font-size: max(16px, var(--f2)) !important; } .find-no .pill { margin-top: 14px; font-size: max(15px, var(--f2)) !important; }
 html.TH-light .lib-q { background: #fff; border-color: rgba(0,0,0,.16); } html.TH-light .lib-q input, html.TH-light #lib-qx { color: #1c1c1e; }
 html.TH-light .lib-q input::placeholder, html.TH-light #lib-qn { color: rgba(0,0,0,.5); }
 html.L-portrait .lib header > #lib-find { order: 0 !important; } html.L-portrait .lib-q { order: 0; flex: 1 1 0; height: 42px; margin: 0 6px 0 0; padding-left: 14px; }
@@ -2529,3 +2528,20 @@ html.L-portrait .finding .l-now { display: none !important; } html.L-portrait .l
 .hs .hm { display: block; color: var(--hi); font-size: max(15px, calc(var(--u) * 3.2)); overflow-wrap: anywhere; } .hs .pill { display: inline-flex; margin-top: 16px; text-decoration: none; }
 .hs .hq { flex: none; width: calc(var(--u) * 27); height: calc(var(--u) * 27); background: #fff; border-radius: 10px; overflow: hidden; } .hs .hq svg { display: block; width: 100%; height: 100%; }
 .u-notes { white-space: pre-wrap; max-height: 40vh; overflow-y: auto; }
+/* first start: the list of sound cards */
+[data-step="dac"] .wz-actions { gap: 0; }
+.wz-dacs { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
+.wz-dacs button { min-height: max(48px, calc(var(--u) * 10)); } .wz-dacs .t { font-size: calc(var(--u) * 3.3 * var(--tscale)); min-width: 0; } .wz-dacs .x { font-size: calc(var(--u) * 2.4 * var(--tscale)); max-width: 42%; }
+/* first start on the small 5" screen: five rows of languages cut the title off on top */
+@media (max-height: 500px) {
+  .setup-step[data-step="lang"] { gap: 10px; } .setup-step[data-step="lang"] .big { font-size: 40px; }
+  #wz-langs { gap: 8px 10px; margin: 2px 0; } #wz-langs .pill { min-height: 44px; padding-top: 0; padding-bottom: 0; margin: 0; }
+}
+/* … and on a phone: one below the other, in a size one can read */
+@media (max-width: 600px) and (orientation: portrait) {
+  html.R-0 #setup .setup-step:not([hidden]) { display: flex; flex-direction: column; justify-content: center; gap: 22px; }
+  html.R-0 #setup .setup-step .setup-intro, html.R-0 #setup .setup-step .wz-form { width: 100%; max-width: none; }
+  html.R-0 #setup .big { font-size: 40px; } html.R-0 #setup .lead { font-size: 16px; line-height: 1.45; } html.R-0 #setup .pill, html.R-0 #setup .link { font-size: 15px; min-height: 44px; padding: 0 18px; margin: 0; }
+  html.R-0 #setup .setup-list { align-self: stretch; flex: 0 1 auto; } html.R-0 #setup .row-head button { font-size: 14px; } html.R-0 #setup .wifi-list { max-height: 45vh; } html.R-0 #setup .wz-dacs { max-height: 50vh; } html.R-0 #setup .wz-dacs .t { font-size: 15px; } html.R-0 #setup .wz-dacs .x { font-size: 12px; } html.R-0 #setup .h1 { font-size: 30px; } html.R-0 #setup .wifi-list button { font-size: 16px; min-height: 50px; } html.R-0 #setup .row-head .link { font-size: 14px; }
+  html.R-0 #setup .cap { font-size: 12px; } html.R-0 #wz-langs { gap: 9px; margin: 0; } html.R-0 #setup input { font-size: 17px; min-height: 48px; }
+}

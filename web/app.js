@@ -127,20 +127,18 @@ function route() {
   $("#settings").hidden = !settingsOpen;
   lightView();
 }
-/* supply voltage on screen + undervoltage warning (Settings → Display) */
+/* undervoltage warning (Settings → Display): nothing on screen while the supply is fine */
 let _pwrWarnT = 0;
 async function powerTick() {
-  const d = CFG.display || {}, show = !!d.pwr_show, warn = d.pwr_warn !== false;
   let el = $("#pwr");
-  if (!show && !warn) { if (el) el.remove(); return; }
+  if ((CFG.display || {}).pwr_warn === false) { if (el) el.remove(); return; }
   let p; try { p = await api("api/power"); } catch (_) { return; }
-  if (p.v == null) { if (el) el.remove(); return; }
-  const low = p.uv_now || p.v < 4.85;
-  if (!show && !low) { if (el) el.remove(); return; }
+  if (!(p.uv_now || (p.v != null && p.v < 4.85))) { if (el) el.remove(); return; }
+  const v = p.v == null ? "" : p.v.toFixed(2).replace(".", (CFG.language || "en") === "en" ? "." : ",") + " V";     // only a Pi 5 can measure it
   if (!el) { el = document.createElement("div"); el.id = "pwr"; document.body.appendChild(el); }
-  el.className = low ? "low" : p.v < 4.95 ? "mid" : "";
-  el.textContent = (low ? "⚠ " : "") + p.v.toFixed(2).replace(".", (CFG.language || "en") === "en" ? "." : ",") + " V";
-  if (low && warn && Date.now() - _pwrWarnT > 120000) { _pwrWarnT = Date.now(); toast(t("Undervoltage!") + " " + p.v.toFixed(2) + " V"); }
+  el.className = "low";
+  el.textContent = "⚠ " + (v || t("Undervoltage!"));
+  if (Date.now() - _pwrWarnT > 120000) { _pwrWarnT = Date.now(); toast((t("Undervoltage!") + " " + v).trim()); }
 }
 setInterval(() => { try { if (CFG && CFG.display) powerTick(); } catch (_) {} }, 4000);
 let _lv = null;
@@ -716,7 +714,7 @@ async function homeMedia() {
 setInterval(() => { if (screen === "home") homeClock(); }, 5000);
 function renderHomeHints() {
   if (screen !== "home") return;
-  $("#t-bt").textContent = S.bt_connected ? "Connected: " + S.bt_connected : "Pair your phone";
+  $("#t-bt").textContent = S.bt_connected ? "Connected: " + S.bt_connected : "Pair a device";
   $("#home-hint").textContent = S.mpd_ok === false ? "The music service is starting…" : "";
   const now = !!S.source;
   $("#h-now").hidden = !now;
@@ -1058,7 +1056,7 @@ $$(".tile, .ih-ap").forEach((t) => t.onclick = () => {
 const SRCP = {
   airplay: ["AirPlay 2", "iPhone · iPad · Mac", ["Open Control Center on your iPhone.", "Tap the AirPlay sign on the music card.", "Pick the player:"]],
   upnp: ["Tidal · Qobuz", "mConnect · BubbleUPnP", ["Open mConnect or BubbleUPnP on your phone.", "Sign in to Tidal or Qobuz there.", "Pick the player:"]],
-  bluetooth: ["Bluetooth", "iPhone · Android · laptop", ["Open Bluetooth in your phone's settings.", "Pick the player:"]] };
+  bluetooth: ["Bluetooth", "Any Bluetooth device", ["Open the Bluetooth settings on your device.", "Pick the player:"]] };
 let SPN = null;
 function srcPanel(k) {
   srcPanelClose();
@@ -1095,8 +1093,8 @@ function srcPanelPaint() {
     : here ? `<i class="dot on"></i><span>${esc(t("Playing"))}: ${esc([S.title, S.artist].filter(Boolean).join(" – ") || con)}</span><button class="pill" id="spn-go">${esc(t("Open player"))}</button>`
     : con ? `<i class="dot on"></i><span>${esc(t("Connected"))}: ${esc(con)}</span>` : `<i class="dot on"></i><span>${esc(t("Ready"))}</span>`;
   const steps = `<ol class="spn-o">${SRCP[k][2].map((x, i, a) => `<li>${esc(t(x))}${i === a.length - 1 ? ` <b>${esc(name)}</b>` : ""}</li>`).join("")}</ol>`;
-  $("#spn-c").innerHTML = !on ? `<p class="spn-n">${esc(t("Switch it on to play from your phone."))}</p>`
-    : k === "bluetooth" && dev.length ? `<div class="spn-l"><small>${esc(t("Known devices"))}</small>${dev.map((x, i) => `<div class="spn-d"><span>${esc(x.name)}<small>${esc(t(x.connected ? "Connected" : "Not connected"))}</small></span><button class="pill" data-bt="${i}" data-a="${x.connected ? "disconnect" : "connect"}">${esc(t(x.connected ? "Disconnect" : "Connect"))}</button><button class="icon" data-bt="${i}" data-a="remove" aria-label="Forget">${ic("trash")}</button></div>`).join("")}</div><p class="spn-n">${esc(t("New phone: open Bluetooth there and pick"))} <b>${esc(name)}</b></p>` : steps;
+  $("#spn-c").innerHTML = !on ? `<p class="spn-n">${esc(t("Switch it on to play from your device."))}</p>`
+    : k === "bluetooth" && dev.length ? `<div class="spn-l"><small>${esc(t("Known devices"))}</small>${dev.map((x, i) => `<div class="spn-d"><span>${esc(x.name)}<small>${esc(t(x.connected ? "Connected" : "Not connected"))}</small></span><button class="pill" data-bt="${i}" data-a="${x.connected ? "disconnect" : "connect"}">${esc(t(x.connected ? "Disconnect" : "Connect"))}</button><button class="icon" data-bt="${i}" data-a="remove" aria-label="Forget">${ic("trash")}</button></div>`).join("")}</div><p class="spn-n">${esc(t("New device: open Bluetooth there and pick"))} <b>${esc(name)}</b></p>` : steps;
   const go = $("#spn-go"); if (go) go.onclick = () => { srcPanelClose(); homeForced = false; route(); };
   $$("[data-bt]", SPN.el).forEach((b) => b.onclick = async () => {
     const x = dev[+b.dataset.bt], a = b.dataset.a;
@@ -1138,7 +1136,7 @@ function applyGrid() {
   const l = $("#list"); if (!l) return;
   const on = document.documentElement.classList.contains("lib-grid") && innerWidth >= 760 && innerHeight >= 380;   // also 5" (800×480) screens
   if (!on) { l.classList.remove("gsz"); return; }
-  const [n, r] = { l: [4, 1], n: [5, 2], s: [8, 3] }[(CFG.display || {}).grid] || [5, 2];
+  const [n, r] = { l: [4, 1], n: [5, 2], s: [8, 3] }[(CFG.display || {}).grid] || [4, 1];
   const cs = getComputedStyle(l), px = (v) => parseFloat(v) || 0;
   const w = l.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight), h = l.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
   if (w < 200 || h < 100) return;
@@ -1406,7 +1404,7 @@ async function renderList(force, tries = 0) {
       STATIONS = await A("api/stations");
       ul.innerHTML = STATIONS.length ? STATIONS.map((s, i) => `<li data-st="${i}" class="${S.station === s.id ? "cur" : ""}">${thumb(s.logo, "radio")}
         <div class="tx"><div class="a"><span class="tt">${esc(s.name)}</span>${s.hires === "hires" || s.hires === "cd" ? badge(s.hires) : ""}</div><div class="b">${esc([s.genre, s.country].filter(Boolean).join(" · ") || "Internet radio")}</div></div></li>`).join("")
-        : `<li class="empty">${INFO.stations_status && INFO.stations_status.running ? esc(INFO.stations_status.msg) : "No stations yet.<br>Add some in Settings → Radio stations."}</li>`;
+        : `<li class="empty none-yet"><span>${esc(t("No stations yet."))}<br><button class="pill solid" id="find-net">${ic("plus")}${esc(t("Add stations"))}</button></span></li>`;
     } else if (tab === "albums") {
       ALBUMS = force || !ALBUMS ? await A("api/albums") : ALBUMS;
       ul.innerHTML = ALBUMS.length ? ALBUMS.map(albumLi).join("") : '<li class="empty">No albums found.<br>Add music in Settings → Music folders,<br>or plug in a USB stick.</li>';
@@ -1812,7 +1810,7 @@ async function fmRender(body, my) {
   };
   fmPoll(body, true);
 }
-let fmRunning = false, fmWatchT = null, fanT = null, usbT = null;
+let fmRunning = false, fmWatchT = null, fanT = null;
 async function fmWatch() {            // keeps the clock/VU screensaver away while a copy runs, on any page
   clearTimeout(fmWatchT);
   const j = await api("api/fm/job").catch(() => null);
@@ -1899,12 +1897,12 @@ async function renderSettingsPage() {
     if (my !== sSeq) return;          // a newer page was opened meanwhile
     const sv = CFG.services || {};
     body.innerHTML = `<div class="s-grid">
-      ${item("audio", "dac", "Audio output", (aud.hat || (aud.card || {}).name || "Not found") + " · " + ({ hardware: "hardware volume", software: "software volume", fixed: "fixed volume" }[(aud.config || {}).volume] || ""))}
+      ${item("audio", "dac", "Audio output", (dacUnset(aud.config) ? t("Not chosen yet") : aud.hat || (aud.card || {}).name || "Not found") + " · " + ({ hardware: "hardware volume", software: "software volume", fixed: "fixed volume" }[(aud.config || {}).volume] || ""))}
       ${item("display", "screen", "Display", (disp.width ? disp.width + "×" + disp.height + " · " : "") + "layout " + ((CFG.display || {}).layout || "auto"))}
       ${item("wifi", "wifi", "Wi-Fi", wifi.ethernet ? "Cable connected" : wifi.radio === false ? "Off" : wifi.ssid ? wifi.ssid + " · connected" : "Not connected")}
       ${item("clock", "clock", "Always on", CFG.clock.enabled ? `After ${Math.round(CFG.clock.idle_seconds / 60)} min without music` : "Off")}
       ${item("vu", "knob", "VU meters", CFG.clock.vu ? `While music plays · after ${(CFG.clock.vu_after || 60) < 60 ? (CFG.clock.vu_after || 60) + " s" : Math.round((CFG.clock.vu_after || 60) / 60) + " min"}` : "Off")}
-      ${item("weather", "sun", "Weather location", (CFG.weather.city && CFG.weather.city !== "auto") ? CFG.weather.city : "Automatic")}
+      ${item("weather", "sun", "Weather location", (CFG.weather.city && CFG.weather.city !== "auto") ? CFG.weather.city : t("Not set"))}
       ${item("folders", "folder", "Music folders", "USB · network shares")}
       ${item("services", "airplay", "Streaming & Bluetooth", ["airplay", "upnp", "bluetooth"].filter((k) => sv[k] !== false).map((k) => ({ airplay: "AirPlay 2", upnp: "Tidal · Qobuz", bluetooth: "Bluetooth" }[k])).join(", ") || "All off")}
       ${item("radio", "radio", "Radio stations", "Add, sort, remove")}
@@ -1919,13 +1917,13 @@ async function renderSettingsPage() {
   } else if (sPage === "audio") {
     const a = await api("api/audio"), c = a.config;
     if (my !== sSeq) return;          // a newer page was opened meanwhile
-    const card = a.hat || (a.card || {}).name || t("No sound card found"), dn = (a.dacs.find((x) => x.id === c.dac) || {}).name || "–";
+    const card = a.hat || (a.card || {}).name || t("No sound card found"), dn = (a.dacs.find((x) => x.id === c.dac) || {}).name || t("Not chosen yet"), noDac = c.dac === "auto" || !c.dac;
     body.innerHTML = sPage1(
       sGrp("Sound card",
-        sVal("Detected", a.card ? "ALSA " + a.card.index + " · " + (a.mixer ? t("Volume control") + ": " + a.mixer : t("No hardware volume")) : "Check the DAC is seated properly", card)
-        + sSeg("Output", "", "type", [["hat", "DAC HAT", "dac"], ["usb", "USB DAC", "usb"], ["hdmi", "HDMI", "screen"], ["auto", "Auto", ""]], c.type)
-        + `<div id="dac-box" ${c.type === "hat" ? "" : "hidden"}><button class="sx-r sx-pk in" aria-expanded="false"><span class="sx-l"><b>${esc(t("Which DAC HAT?"))}</b><small>${esc(t("Changing it needs a restart (about 30 seconds)."))}</small></span><span class="sx-x"><span class="sx-v">${esc(dn)}</span>${ic("chev", "chev")}</span></button>
-          <div class="sx-more" hidden><div class="radio-list">${a.dacs.map((d) => `<button data-dac="${d.id}" class="${d.id === c.dac ? "on" : ""}"><span class="o"></span><span class="t">${esc(d.name)}</span><span class="x">${esc(d.note)}</span></button>`).join("")}</div></div></div>`)
+        sVal("In use", dacUnset(c) ? "" : a.card ? "ALSA " + a.card.index + " · " + (a.mixer ? t("Volume control") + ": " + a.mixer : t("No hardware volume")) : "Check the DAC is seated properly", dacUnset(c) ? t("Not chosen yet") : card)
+        + sSeg("Output", "", "type", [["hat", "DAC HAT", "dac"], ["usb", "USB DAC", "usb"], ["hdmi", "HDMI", "screen"]], c.type)
+        + `<div id="dac-box" ${c.type === "hat" ? "" : "hidden"}><button class="sx-r sx-pk in" aria-expanded="${noDac}"><span class="sx-l"><b>${esc(t("Which DAC HAT?"))}</b><small>${esc(t("Changing it needs a restart (about 30 seconds)."))}</small></span><span class="sx-x"><span class="sx-v">${esc(dn)}</span>${ic("chev", "chev")}</span></button>
+          <div class="sx-more" ${noDac ? "" : "hidden"}><div class="radio-list">${a.dacs.map((d) => `<button data-dac="${d.id}" class="${d.id === c.dac ? "on" : ""}"><span class="o"></span><span class="t">${esc(d.name)}</span><span class="x">${esc(d.note)}</span></button>`).join("")}</div></div></div>`)
       + sGrp("Sound quality",
         sSeg("Volume control", "Fixed 100%: when your amplifier controls the volume", "volume", [["hardware", "Hardware"], ["software", "Software"], ["fixed", "Fixed 100%"]], c.volume)
         + sSeg("Sample rate", "Bit-perfect: every song as it was recorded", "rate", [["bitperfect", "Bit-perfect"], ["96k", "96 kHz"], ["48k", "48 kHz"]], c.rate)
@@ -1950,6 +1948,7 @@ async function renderSettingsPage() {
     $("#a-test").onclick = () => post("api/audio/test").then(() => toast("Playing a short test tone…"));
     if ($("#lrec-note")) post("api/linein/recognize/status").then(lrecNote).catch(() => {});
     $("#a-apply").onclick = async () => {
+      if (sel.type === "hat" && (sel.dac === "auto" || !sel.dac)) { toast("Choose your DAC first"); $("#dac-box").scrollIntoView({ block: "start", behavior: "smooth" }); return; }
       try {
         const r = await post("api/audio", sel);
         if (r.restart) { if (await confirmBox("The new DAC needs a restart. Restart now?", "Restart")) { await post("api/system/reboot"); toast("Restarting…"); } }
@@ -1971,20 +1970,19 @@ async function renderSettingsPage() {
       + sGrp("Menus",
         sSeg("Appearance", "", "theme", [["dark", "Dark"], ["light", "Light"]], c.theme === "light" ? "light" : "dark")
         + sSeg("Text size", "", "text", [["normal", "Normal"], ["large", "Large"]], c.text === "large" ? "large" : "normal")
-        + sSeg("Library grid", "", "grid", [["l", "Large (4 × 1)"], ["n", "Normal (5 × 2)"], ["s", "Small (8 × 3)"]], ["l", "s"].includes(c.grid) ? c.grid : "n"))
+        + sSeg("Library grid", "", "grid", [["l", "Large (4 × 1)"], ["n", "Normal (5 × 2)"], ["s", "Small (8 × 3)"]], ["n", "s"].includes(c.grid) ? c.grid : "l"))
       + sGrp("Icon style", sWide(pickH("", "ih_style", IS_OPTS, icColour(), (v) => `thumbs/ic-${v}.jpg?v=532`), "is-in"))
       + sGrp("Player",
         sTgSeg("Cover in the background", "", "ambient", ambMode() !== "off", "soft", "off")
         + sTgSeg("Animated background", "", "anim", c.anim !== false, "true", "false")
-        + sSeg("Spectrum follows", "", "vis_tap", [["mpd", "Own music & radio"], ["all", "Every source (test)"]], c.vis_tap === "all" ? "all" : "mpd"))
+        + sSeg("Spectrum follows", "", "vis_tap", [["mpd", "Own music & radio"], ["all", "Every source"]], c.vis_tap === "mpd" ? "mpd" : "all"))
       + sGrp("Power supply",
-        sTgSeg("Voltage on screen", "", "pwr_show", !!c.pwr_show, "true", "false")
-        + sTgSeg("Undervoltage warning", "", "pwr_warn", c.pwr_warn !== false, "true", "false")));
+        sTgSeg("Undervoltage warning", "", "pwr_warn", c.pwr_warn !== false, "true", "false")));
     renderPicture();
     bindPick(body, async (k, v) => { c[k] = v; applyLayout(); await post("api/config", { display: CFG.display }).catch((e) => toast(e.message)); });
     const bgSeg = $("[data-seg=bg]", body); if (bgSeg) bgSeg.classList.add("wrap");
     bindSeg(body, async (k, v) => {
-      CFG.display[k] = k === "rotation" ? +v : (k === "anim" || k === "logo" || k === "pwr_show" || k === "pwr_warn") ? v === "true" : v;
+      CFG.display[k] = k === "rotation" ? +v : (k === "anim" || k === "logo" || k === "pwr_warn") ? v === "true" : v;
       if (k === "logo") { applyLayout(); renderPlayer(); }
       if (k.startsWith("pwr_")) powerTick();
       if (k === "anim") post("api/light", { anim: v === "true" }).catch(() => {});      // the LED strip moves with it
@@ -2068,11 +2066,9 @@ async function renderSettingsPage() {
     const w = CFG.weather;
     const own = !!w.city && w.city !== "auto";
     body.innerHTML = sPage1(sGrp("", sTg("Show the weather", "On the Always on screen", "weather_enabled", w.enabled !== false)
-      + sSeg("Location", "Automatic uses your internet connection to find the town. Weather data: Open-Meteo.", "mode", [["auto", "Automatic"], ["city", "Choose a town"]], own ? "city" : "auto")
-      + `<div id="w-city" class="wpage" ${own ? "" : "hidden"}>${sRow("Town", "", `<div class="sx-two"><input class="s-input" id="w-in" value="${esc(own ? w.city : "")}" placeholder="e.g. Berlin" autocomplete="off" spellcheck="false"><button class="pill solid" id="w-save">${esc(t("Save"))}</button></div><div class="sug" id="w-sug" hidden></div>`)}</div>`));
+      + `<div id="w-city" class="wpage">${sRow("Town", "Weather data: Open-Meteo.", `<div class="sx-two"><input class="s-input" id="w-in" value="${esc(own ? w.city : "")}" placeholder="e.g. Berlin" autocomplete="off" spellcheck="false"><button class="pill solid" id="w-save">${esc(t("Save"))}</button></div><div class="sug" id="w-sug" hidden></div>`)}</div>`));
     $("[data-svc=weather_enabled]").onclick = async (e) => { w.enabled = w.enabled === false; e.currentTarget.classList.toggle("on", w.enabled); await post("api/config", { weather: w }); wLoaded = 0; };
-    bindSeg(body, async (k, v) => { $("#w-city").hidden = v !== "city"; if (v === "auto") { w.city = "auto"; w.latitude = w.longitude = null; await post("api/config", { weather: w }); wLoaded = 0; toast("Saved"); } });
-    const wsave = async (x) => { w.city = x ? x.name : ($("#w-in").value.trim() || "auto"); w.latitude = x ? x.lat : null; w.longitude = x ? x.lon : null; await post("api/config", { weather: w }); wLoaded = 0; toast("Saved"); };
+    const wsave = async (x) => { w.city = x ? x.name : $("#w-in").value.trim(); w.latitude = x ? x.lat : null; w.longitude = x ? x.lon : null; await post("api/config", { weather: w }); wLoaded = 0; toast("Saved"); };
     const wp = cityPicker($("#w-in"), $("#w-sug"), (x) => wsave(x));
     $("#w-save").onclick = () => wsave(wp.picked);
   } else if (sPage === "folders") {
@@ -2114,7 +2110,7 @@ async function renderSettingsPage() {
     const sv = CFG.services || {};
     body.innerHTML = sPage1(sGrp("", sTg("AirPlay 2", "Play from iPhone, iPad and Mac. Several rooms at once and the Home app.", "airplay", sv.airplay !== false)
       + sTg("Tidal · Qobuz (UPnP)", "Stream in full quality from mConnect or BubbleUPnP on your phone.", "upnp", sv.upnp !== false)
-      + sTg("Bluetooth", S.bt_connected ? t("Connected") + ": " + S.bt_connected : "Any phone can connect and play.", "bluetooth", sv.bluetooth !== false))
+      + sTg("Bluetooth", S.bt_connected ? t("Connected") + ": " + S.bt_connected : "Any device can connect and play.", "bluetooth", sv.bluetooth !== false))
       + `<p class="note sx-n">When one starts playing, whatever else was playing pauses automatically. AirPlay support is an independent, unofficial receiver (not certified by Apple).</p>`);
     $$("[data-svc]", body).forEach((b) => b.onclick = async () => {
       const k = b.dataset.svc, on = !b.classList.contains("on");
@@ -2140,12 +2136,12 @@ async function renderSettingsPage() {
     // two clear parts – your stations, and adding new ones (country chips, a search line, then results)
     const lst = await api("api/stations");
     if (my !== sSeq) return;          // a newer page was opened meanwhile
-    const tab = window._rTab || "mine";
+    const tab = window._rTab || (lst.length ? "mine" : "add");
     let saved = ""; try { saved = localStorage.getItem("uw-rcc") || ""; } catch (_) {}
     let dn = null; try { dn = new Intl.DisplayNames([I18N.loc || "en"], { type: "region" }); } catch (_) {}
     const cn = (c) => (dn && dn.of(c)) || c;
     const flag = (c) => String.fromCodePoint(...[...c].map((x) => 0x1F1E6 + x.charCodeAt(0) - 65));
-    const own = (CFG.country || saved || "HU").toUpperCase();
+    const own = (CFG.country || saved || (I18N.loc || "").split("-").pop().slice(0, 2) || "GB").toUpperCase();
     const ccs = [own].concat(R_CC.filter((c) => c !== own).sort((x, y) => cn(x).localeCompare(cn(y))));
     const cc0 = saved || "";
     const logo = (u) => u && /^https?:|^api\//.test(u) ? `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
@@ -2425,8 +2421,7 @@ async function renderSettingsPage() {
         Free hobby software, for personal, non-commercial use only. Do not sell it or devices with it installed.
         No warranty – you use it at your own risk.`))
       + sGrp("Privacy", txt(`No account, no advertising, no tracking – nothing is sent to the author. Your settings and your music stay on this device.<br>
-        For weather, covers, radio and updates the player asks these services, which see its IP address: Open-Meteo, ipapi.co / ip-api.com
-        (rough location, only with weather location “Automatic”), OpenStreetMap, Deezer, iTunes, Last.fm, MusicBrainz, Cover Art Archive,
+        For weather, covers, radio and updates the player asks these services, which see its IP address: Open-Meteo, OpenStreetMap, Deezer, iTunes, Last.fm, MusicBrainz, Cover Art Archive,
         radio-browser.info and the radio stations, GitHub, Debian and Raspberry Pi servers; Shazam only when song recognition is on.`))
       + sGrp("Trademarks", txt(`AirPlay, TIDAL, Qobuz, Bluetooth, Raspberry Pi and all other names, logos and covers belong to their owners, who do not
         endorse this project. The AirPlay receiver is independent and not certified by Apple.`))
@@ -2442,37 +2437,14 @@ async function renderSettingsPage() {
         + sRow("Device name", "Name shown in AirPlay and Bluetooth", `<div class="sx-two"><input class="s-input" id="n-in" value="${esc(CFG.device_name)}" maxlength="40" autocomplete="off" spellcheck="false" aria-label="${esc(t("Device name"))}"><button class="pill solid" id="n-save">${esc(t("Save"))}</button></div>`)
         + `<button class="sx-r in" data-page="lang"><span class="sx-l"><b>${esc(t("Language"))}</b></span><span class="sx-x"><span class="sx-v">${esc((I18N.known.find((x) => x[0] === I18N.lang) || [])[1] || "English")}</span>${ic("chev", "chev")}</span></button>`)
       + sGrp("Update",
-        `<div id="u-net"></div><div id="u-usb">${sVal("USB stick", "Plug in a USB stick with the update file (-signed.tar) on it.", "…")}</div>`
-        + sRow("Update file", "Choose an update file (-signed.tar) from your phone or computer.", `<div class="sx-two"><label class="pill" id="u-lab"><input type="file" id="u-file" accept=".tar,.gz,.tgz,application/gzip,application/x-tar" hidden><span id="u-fn">${esc(t("Choose file"))}</span></label><button class="pill solid" id="u-go">${ic("update")}${esc(t("Install"))}</button></div>`))
+        `<div id="u-net"></div>`)
       + sGrp("Raspberry Pi",
         `<div class="sx-r in" id="fan-card"><span class="sx-l"><b>${esc(t("Temperature"))}</b><small>…</small></span><div class="sx-x"><span class="sx-v">…</span></div></div>`
         + sRow("Cooling fan", "Quiet: from 60 °C · Automatic: from 50 °C · Cooler: from 45 °C", `<div class="seg" id="fan-modes">${[["quiet", "Quiet"], ["auto", "Automatic"], ["cool", "Cooler"], ["max", "Always full"]].map(([k, n]) => `<button data-v="${k}">${esc(t(n))}</button>`).join("")}</div>`)
         + `<div class="sx-r"><span class="sx-l"><b>${esc(t("USB power"))}</b><small id="usb-pw-n">${esc(t("Full: when a USB disk drops out. Only with a 5 V / 5 A supply."))}</small></span><div class="sx-x"><div class="seg" id="usb-pw"><button data-v="0">${esc(t("Normal (600 mA)"))}</button><button data-v="1">${esc(t("Full (1.6 A)"))}</button></div></div></div>`
         + sBtn("Run Wi-Fi setup again", "Like at the first start", "p-setup", "Start", "wifi")));
-    $("#u-file").onchange = () => { const x = $("#u-file").files[0]; $("#u-fn").textContent = x ? x.name : t("Choose file"); };
     $("#n-save").onclick = async () => { try { const r = await post("api/device/name", { name: $("#n-in").value }); CFG.device_name = $("#n-in").value = r.name; toast("Saved: " + r.name); } catch (e) { toast(e.message); } };
-    $("#u-go").onclick = async () => {
-      const f = $("#u-file").files[0]; if (!f) return toast("Choose the update file first.");
-      toast("Uploading…");
-      try {
-        const r = await fetch("api/update", { method: "POST", body: f });
-        const j = await r.json(); if (!r.ok) throw new Error(j.error); toast("Installing… the player restarts in a minute.");
-      } catch (e) { toast(e.message); }
-    };
     $("#p-setup").onclick = () => { closeSettings(); setupForced = true; route(); };
-    const usbShow = async () => {
-      const r = await api("api/update/usb").catch(() => null); if (!r || sPage !== "system") return;
-      const box = $("#u-usb");
-      box.innerHTML = !r.files.length
-        ? sVal("USB stick", "Plug in a USB stick with the update file (-signed.tar) on it.", t("No file found"))
-        : r.files.map((f, i) => sRow(f.file, f.usb, `<button class="pill solid" data-i="${i}">${ic("update")}${esc(t("Install"))}</button>`, "in")).join("");
-      box.querySelectorAll("button[data-i]").forEach((b) => b.onclick = async () => {
-        const f = r.files[+b.dataset.i]; toast(t("Installing…"));
-        try { await post("api/update/usb", { path: f.path }); toast(t("Installing… the player restarts in a minute.")); } catch (e) { toast(e.message); }
-      });
-      usbT = setTimeout(usbShow, 3000);
-    };
-    clearTimeout(usbT); usbShow();
     // updates from the project's page, by itself at night or with a tap
     const netShow = (u) => {
       const box = $("#u-net"); if (!box || !u || !u.online) return;
@@ -2718,8 +2690,10 @@ async function chooseLang(c) {
   await I18N.set(c);
   post("api/config", { language: c }).catch(() => {});
 }
-let wz = false, wzLoc = "auto";      // wz: the first-start wizard is running
-const WZ_DOT = { lang: 0, welcome: 1, list: 2, pass: 2, phone: 2, busy: 2, done: 2, name: 3, where: 4, ready: 5 };
+let wz = false;      // wz: the first-start wizard is running
+const WZ_DOT = { lang: 0, welcome: 1, list: 2, pass: 2, phone: 2, busy: 2, done: 2, name: 3, dac: 4, where: 5, ready: 6 };
+const dacUnset = (c) => !c || !c.type || c.type === "auto" || (c.type === "hat" && (!c.dac || c.dac === "auto"));
+let wzRestart = false;                 // the chosen sound card needs one restart, at the end of the first start
 function setupShow(step) {
   $$(".setup-step").forEach((s) => (s.hidden = s.dataset.step !== step));
   document.documentElement.classList.toggle("WZ", wz);
@@ -2729,10 +2703,12 @@ function setupShow(step) {
   if (step === "lang") { $("#wz-langs").innerHTML = I18N.known.map(([c, n]) => `<button class="pill lang-pill${c === I18N.lang ? " on" : ""}" data-lang="${c}">${n}</button>`).join("");
     $$("#wz-langs [data-lang]").forEach((b) => (b.onclick = async () => { await chooseLang(b.dataset.lang); setupShow("lang"); })); }
   if (step === "name") { $("#wz-name").value = CFG.device_name || ""; $("#wz-name-msg").textContent = ""; }
+  if (step === "dac") wzDacs();
   if (step === "where") $("#wz-where-msg").textContent = "";
   if (step === "ready") {
     const ip = INFO.wifi && INFO.wifi.ip;
     $("#wz-sum").textContent = (CFG.device_name || "Your player") + " is ready" + (ip ? ". Control it from your phone at http://" + ip : ".");
+    $("#wz-re").hidden = !wzRestart; $("#wz-finish").textContent = t(wzRestart ? "Restart" : "Start listening");
   }
   if (step === "list") loadNets();
   if (step === "phone") {
@@ -2791,28 +2767,47 @@ $("#wz-name-next").onclick = async () => {
   const n = $("#wz-name").value.trim();
   if (!n) return ($("#wz-name-msg").textContent = "Type a name.");
   if (n !== CFG.device_name) { try { const r = await post("api/device/name", { name: n }); CFG.device_name = r.name; document.title = r.name; } catch (e) { return ($("#wz-name-msg").textContent = e.message || "Could not save the name."); } }
-  oskHide(); setupShow("where");
+  oskHide(); setupShow("dac");
 };
 $("#wz-name").addEventListener("keydown", (e) => e.key === "Enter" && $("#wz-name-next").click());
-function wzLocSet(v) { wzLoc = v; $("#wz-loc-auto").classList.toggle("on", v === "auto"); $("#wz-loc-city").classList.toggle("on", v === "city"); $("#wz-city-f").hidden = v !== "city"; if (v === "city") setTimeout(() => $("#wz-city").focus(), 50); else oskHide(); }
-$("#wz-loc-auto").onclick = () => wzLocSet("auto");
-$("#wz-loc-city").onclick = () => wzLocSet("city");
 const wzPick = cityPicker($("#wz-city"), $("#wz-sug"));
-$("#wz-where-back").onclick = () => { oskHide(); setupShow("name"); };
+$("#wz-where-back").onclick = () => { oskHide(); setupShow("dac"); };
+/* first start: which sound card? Always chosen by hand */
+let wzDac = null;
+async function wzDacs() {
+  const msg = $("#wz-dac-msg"), box = $("#wz-dacs"); msg.textContent = "";
+  const a = await api("api/audio").catch(() => null);
+  if (!a) { msg.textContent = "Could not load the list."; return; }
+  if (!wzDac && !dacUnset(a.config)) wzDac = a.config.type === "hat" ? a.config.dac : a.config.type;
+  const rows = [["usb", "USB DAC", "Plugged into a USB port"], ["hdmi", "HDMI", "Sound through the screen or TV"], ...a.dacs.map((d) => [d.id, d.name, d.note])];
+  box.innerHTML = rows.map(([id, n, x]) => `<button data-d="${esc(id)}" class="${id === wzDac ? "on" : ""}"><span class="o"></span><span class="t">${esc(t(n))}</span><span class="x">${esc(t(x))}</span></button>`).join("");
+  $$("[data-d]", box).forEach((b) => (b.onclick = () => { wzDac = b.dataset.d; msg.textContent = ""; $$("[data-d]", box).forEach((x) => x.classList.toggle("on", x === b)); }));
+}
+$("#wz-dac-back").onclick = () => setupShow("name");
+$("#wz-dac-skip").onclick = () => setupShow("where");
+$("#wz-dac-next").onclick = async () => {
+  const msg = $("#wz-dac-msg");
+  if (!wzDac) return (msg.textContent = "Choose your sound card, or skip it for now.");
+  msg.textContent = "Saving…";
+  try { const r = await post("api/audio", wzDac === "usb" || wzDac === "hdmi" ? { type: wzDac } : { type: "hat", dac: wzDac }); wzRestart = wzRestart || !!r.restart; }
+  catch (e) { return (msg.textContent = e.message || "Could not save."); }
+  setupShow("where");
+};
 $("#wz-where-next").onclick = async () => {
   const msg = $("#wz-where-msg"), city = $("#wz-city").value.trim();
-  if (wzLoc === "city" && !city) return (msg.textContent = "Type your city.");
   msg.textContent = "Saving…";
   try {
-    CFG.weather = Object.assign({}, CFG.weather, { enabled: true, city: wzLoc === "city" ? city : "auto", latitude: wzLoc === "city" && wzPick.picked ? wzPick.picked.lat : null, longitude: wzLoc === "city" && wzPick.picked ? wzPick.picked.lon : null });
+    CFG.weather = Object.assign({}, CFG.weather, { enabled: true, city, latitude: city && wzPick.picked ? wzPick.picked.lat : null, longitude: city && wzPick.picked ? wzPick.picked.lon : null });
     await post("api/config", { weather: CFG.weather }); wLoaded = 0;
-    if (wzLoc === "city") { const w = await api("api/weather").catch(() => null); if (!w || !w.current) { msg.textContent = "Couldn’t find that place. Check the spelling, or pick automatic."; return; } }
+    if (city) { const w = await api("api/weather").catch(() => null); if (!w || !w.current) { msg.textContent = "Couldn’t find that place. Check the spelling."; return; } }
   } catch (e) { return (msg.textContent = e.message || "Could not save."); }
   oskHide(); setupShow("ready");
 };
 $("#wz-city").addEventListener("keydown", (e) => e.key === "Enter" && $("#wz-where-next").click());
 $("#setup-close").onclick = async () => { setupForced = false; CFG.setup_done = true; homeForced = true; screen = null; await post("api/setup/done").catch(() => {}); route(); };
-$("#wz-finish").onclick = async () => { wz = false; setupForced = false; CFG.setup_done = CFG.wizard_done = true; await post("api/setup/done").catch(() => {}); INFO = await api("api/info").catch(() => INFO); homeForced = true; screen = null; route(); };
+$("#wz-finish").onclick = async () => { CFG.setup_done = CFG.wizard_done = true; await post("api/setup/done").catch(() => {});
+  if (wzRestart) { wzRestart = false; $("#wz-finish").disabled = true; $("#wz-re").textContent = "Restarting…"; try { await post("api/system/reboot"); setTimeout(() => location.reload(), 45000); return; } catch (_) { $("#wz-finish").disabled = false; } }
+  wz = false; setupForced = false; INFO = await api("api/info").catch(() => INFO); homeForced = true; screen = null; route(); };
 $("#done-go").onclick = async () => {
   if (wz) return setupShow("name"); setupForced = false; CFG.setup_done = true; await post("api/setup/done").catch(() => {}); INFO = await api("api/info").catch(() => INFO); screen = null; route(); };
 

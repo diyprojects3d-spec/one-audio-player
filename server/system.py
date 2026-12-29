@@ -13,11 +13,11 @@ DEFAULTS = {
     "device_name": "One Audio Player",
     "language": "en",
     "audio": {"type": "auto", "dac": "auto", "card": None, "volume": "hardware", "rate": "bitperfect"},
-    "display": {"layout": "auto", "rotation": 0, "text": "normal", "theme": "dark", "bg": "black", "ih_style": "colour", "ambient": True, "picture": {"brightness": 100, "contrast": 100, "saturate": 100, "warmth": 0}, "kiosk_url": "http://localhost/"},
+    "display": {"layout": "auto", "rotation": 0, "text": "normal", "theme": "dark", "bg": "black", "ih_style": "colour", "ambient": True, "vis_tap": "all", "grid": "l", "picture": {"brightness": 100, "contrast": 100, "saturate": 100, "warmth": 0}, "kiosk_url": "http://localhost/"},
     "encoder": {"enabled": False, "pin_a": 23, "pin_b": 24, "pin_sw": 17, "reverse": False, "turn": "volume", "step": 2,
                 "press": "playpause", "long": "next", "half": False},
     "clock": {"enabled": True, "idle_seconds": 120, "dim": True, "brightness": 1, "clock_24h": True, "style": "classic"},
-    "weather": {"enabled": True, "city": "auto", "latitude": None, "longitude": None},
+    "weather": {"enabled": True, "city": "", "latitude": None, "longitude": None},
     "music_folders": [],
     "services": {"airplay": True, "bluetooth": True, "upnp": True},
     "setup_done": False,
@@ -645,11 +645,35 @@ def ensure_network(wait=40):
     threading.Thread(target=keep_running, args=(_cable_watch,), daemon=True).start()
 
 
+def _airplay_check():
+    """AirPlay started before there was a network (the very first start, a slow router) announces itself with the address
+    000000000000, and no iPhone can use it: start it again. Its timing helper must run too."""
+    if DEMO or (CFG.get("services") or {}).get("airplay") is False or not _svc_lock.acquire(blocking=False):
+        return
+    try:
+        bad = False
+        if ap2_active():
+            if run("systemctl", "is-active", "--quiet", "nqptp", timeout=8)[0]:
+                run("systemctl", "enable", "--now", "nqptp", timeout=20)
+                bad = True
+            _, log = run("journalctl", "-u", "shairport-sync", "-b", "-n", "400", "--no-pager", "-o", "cat", timeout=15)
+            ids = re.findall(r"service '([0-9A-Fa-f]{12})@", log or "")
+            bad = bad or bool(ids) and set(ids[-1]) == {"0"}
+        if run("systemctl", "is-active", "--quiet", "shairport-sync", timeout=8)[0]:
+            bad = True
+        if bad:
+            wlog("AirPlay was not ready: starting it again")
+            run("systemctl", "enable", "shairport-sync", timeout=20)
+            run("systemctl", "restart", "shairport-sync", timeout=30)
+    finally:
+        _svc_lock.release()
+
+
 def _ip_watch():
     """the UPnP player (upmpdcli – Tidal / Qobuz from mConnect) only announces itself on the address it
     had when it started. When the address changes (cable plugged in, Wi-Fi joined after the setup, new address
     from the router) mConnect could not find the player any more: restart it then."""
-    last = None
+    last, n = None, 0
     while True:
         _, out = run("hostname", "-I", timeout=5)
         ips = tuple(sorted(a for a in (out or "").split() if "." in a and not a.startswith("10.42.")))
@@ -660,6 +684,9 @@ def _ip_watch():
                 _upnp_set_iface(dev)
                 time.sleep(2)
                 run("systemctl", "restart", "upmpdcli", timeout=30)
+        n = 0 if ips != last else n + 1
+        if ips and (n in (1, 4) or n and n % 30 == 0):       # 10 and 40 s after a new address, then every 5 minutes
+            _airplay_check()
         last = ips
         time.sleep(10)
 
@@ -836,7 +863,7 @@ def _cable_watch():
 # ======================================================================= audio output / DAC
 # id -> (label, dtoverlay, note)
 DACS = [
-    ("auto", "Auto-detect", None, "Reads the HAT’s ID chip (recommended)"),
+    ("auto", "", None, ""),
     ("hifiberry-dac2hd", "HiFiBerry DAC2 HD", "hifiberry-dacplushd", "192 kHz / 24 bit"),
     ("hifiberry-dacplus", "HiFiBerry DAC+ / DAC+ Pro / DAC2 Pro", "hifiberry-dacplus", "192 kHz / 24 bit · hardware volume"),
     ("hifiberry-dac", "HiFiBerry DAC+ Light / DAC+ Zero / MiniAmp", "hifiberry-dac", "No hardware volume"),
@@ -910,6 +937,8 @@ def alsa_cards():
         return cards
     for m in re.finditer(r"^\s*(\d+)\s+\[(\S+)\s*\]:\s*(\S+)\s+-\s+(.+)$", txt, re.M):
         idx, cid, drv, name = int(m.group(1)), m.group(2), m.group(3), m.group(4).strip()
+        if drv == "Loopback" or cid == "Loopback":        # the equalizer's virtual card is no output: "Automatic" took it, and nothing was heard
+            continue
         low = (cid + " " + drv + " " + name).lower()
         kind = "usb" if "usb" in low else "hdmi" if "hdmi" in low else "analog" if "headphones" in low or "bcm2835" in low else "hat"
         cards.append({"index": idx, "id": cid, "name": name, "kind": kind})
@@ -930,7 +959,7 @@ def audio_status():
     want = a.get("type", "auto")
     card = pick_card(cards, want)
     return {"config": a, "cards": cards, "card": card, "hat": hat_eeprom() or (card or {}).get("name"),
-            "dacs": [{"id": d[0], "name": d[1], "note": d[3]} for d in DACS],
+            "dacs": [{"id": d[0], "name": d[1], "note": d[3]} for d in DACS if d[0] != "auto"],      # chosen by hand only; "auto" = nothing chosen yet
             "mixer": mixer_control(card["index"]) if card else None, "steady": steady_on(),
             "steady_default": [d for d in DAC_MAXRATE]}
 
@@ -1378,7 +1407,15 @@ def _write_between(path, a, b, body):
     _write_file(path, txt)
 
 
+_svc_lock = threading.Lock()
+
+
 def set_service(key, on):
+    with _svc_lock:                                        # off and on again quickly: one after the other, or the last one wins only half
+        _set_service(key, on)
+
+
+def _set_service(key, on):
     unit = {"airplay": "shairport-sync", "bluetooth": "bluealsa-aplay", "upnp": "upmpdcli"}[key]
     update_config({"services": {key: bool(on)}})
     run("systemctl", "enable" if on else "disable", "--now", unit)
@@ -1583,7 +1620,7 @@ def screen_power(on):
 
 
 # languages whose letters the built-in Inter font does not have – a system font is installed once, the first time one is chosen
-FONT_PKGS = {"ru": ("ru", "fonts-dejavu-core"), "uk": ("uk", "fonts-dejavu-core"), "zh": ("zh-cn", "fonts-noto-cjk"), "ja": ("ja", "fonts-noto-cjk")}
+FONT_PKGS = {"ru": ("ru", "fonts-dejavu-core"), "uk": ("uk", "fonts-dejavu-core")}
 _font_busy = threading.Lock()
 
 

@@ -15,7 +15,7 @@
   // the languages the player knows, in the order shown (files are loaded when one is chosen)
   I.known = [["en", "English"], ["hu", "Magyar"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["it", "Italiano"], ["pt", "Português"],
     ["nl", "Nederlands"], ["pl", "Polski"], ["cs", "Čeština"], ["sk", "Slovenčina"], ["ro", "Română"], ["hr", "Hrvatski"], ["sr", "Srpski"],
-    ["sv", "Svenska"], ["da", "Dansk"], ["nb", "Norsk"], ["fi", "Suomi"], ["tr", "Türkçe"], ["ru", "Русский"], ["uk", "Українська"], ["zh", "中文"], ["ja", "日本語"]];
+    ["sv", "Svenska"], ["da", "Dansk"], ["nb", "Norsk"], ["fi", "Suomi"], ["tr", "Türkçe"], ["ru", "Русский"], ["uk", "Українська"]];
 
   function tr(s) {
     if (I.lang === "en" || !/[A-Za-zÀ-ž]{2}/.test(s)) return s;

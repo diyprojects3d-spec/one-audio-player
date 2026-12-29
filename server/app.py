@@ -63,7 +63,7 @@ def small_backup_start(nowifi=False, nolibrary=False, clean=False):
 
 
 def small_backup_clear():
-    for n in ("OneOS-small.img.gz", "OneOS-small.img", "status.json"):
+    for n in ("OneOS-small.img.gz", "OneOS-small.img.xz", "OneOS-small.img", "status.json"):
         try:
             os.remove(os.path.join(BACKUP_DIR, n))
         except OSError:
@@ -81,28 +81,29 @@ def resolve_location():
     w = S.CFG["weather"]
     if w.get("latitude") is not None and w.get("longitude") is not None:
         return {"lat": w["latitude"], "lon": w["longitude"], "city": w.get("city") or ""}
-    city = (w.get("city") or "auto").strip()
-    key = city.lower()
+    city = (w.get("city") or "").strip()
+    key = city.lower() or "auto"
     try:
         with open(LOC_FILE) as f:
             cache = json.load(f)
     except (OSError, ValueError):
         cache = None
-    if cache and cache.get("key") == key and time.time() - cache.get("t", 0) < (86400 if key == "auto" else 30 * 86400):
+    if key == "auto":                                       # no town chosen: no weather. (It used to be guessed from the internet
+        if cache and cache.get("key") == "auto" and cache.get("lat") is not None and cache.get("city"):      # address and was often wrong;
+            S.update_config({"weather": {"city": cache["city"], "latitude": cache["lat"], "longitude": cache["lon"]}})     # a town found that way stays)
+            try:
+                os.remove(LOC_FILE)
+            except OSError:
+                pass
+            return cache
+        return None
+    if cache and cache.get("key") == key and time.time() - cache.get("t", 0) < 30 * 86400:
         return cache
     try:
-        if key == "auto":
-            try:
-                d = _http_json("https://ipapi.co/json/")
-                loc = {"lat": d["latitude"], "lon": d["longitude"], "city": d.get("city", "")}
-            except Exception:
-                d = _http_json("http://ip-api.com/json/?fields=status,lat,lon,city")
-                loc = {"lat": d["lat"], "lon": d["lon"], "city": d.get("city", "")}
-        else:
-            r = (geocode(city, "en") or [None])[0]          # names, postcodes ("10115") and "10115 Berlin" all work
-            if not r:
-                raise ValueError("unknown city")
-            loc = {"lat": r["lat"], "lon": r["lon"], "city": r["name"] or city}
+        r = (geocode(city, "en") or [None])[0]              # names, postcodes ("10115") and "10115 Berlin" all work
+        if not r:
+            raise ValueError("unknown city")
+        loc = {"lat": r["lat"], "lon": r["lon"], "city": r["name"] or city}
         loc.update(key=key, t=time.time())
         os.makedirs(SRC.DATA, exist_ok=True)
         with open(LOC_FILE, "w") as f:
@@ -118,7 +119,7 @@ def geocode(q, lang="en"):
     q = (q or "").strip()
     if len(q) < 2:
         return []
-    lang = lang if lang in ("en", "hu", "de", "sr", "fr", "es", "it", "nl", "pt", "pl", "cs", "sk", "ro", "hr", "sv", "da", "fi", "tr", "ru", "uk", "zh", "ja") else "en"
+    lang = lang if lang in ("en", "hu", "de", "sr", "fr", "es", "it", "nl", "pt", "pl", "cs", "sk", "ro", "hr", "sv", "da", "fi", "tr", "ru", "uk") else "en"
     import re
     pc = re.findall(r"\b\d{3,6}\b", q)
     name = re.sub(r"\b\d{3,6}\b", " ", q).strip(" ,;")
@@ -188,7 +189,7 @@ def get_weather():
         return _weather["data"]
     loc = resolve_location()
     if not loc:
-        return _weather["data"]
+        return _weather["data"] if (S.CFG["weather"].get("city") or "auto") != "auto" else None
     q = urllib.parse.urlencode({
         "latitude": loc["lat"], "longitude": loc["lon"],
         "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
@@ -371,14 +372,14 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _small_file(self):
-        f = os.path.join(BACKUP_DIR, "OneOS-small.img.gz")
+        f = next((p for p in (os.path.join(BACKUP_DIR, "OneOS-small.img." + e) for e in ("xz", "gz")) if os.path.exists(p)), "")
         if not os.path.exists(f) or small_backup_status().get("state") != "done":
             return self._json({"error": "No backup ready."}, 404)
         n = os.path.getsize(f)
         self.send_response(200)
-        self.send_header("Content-Type", "application/gzip")
+        self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Length", str(n))
-        self.send_header("Content-Disposition", 'attachment; filename="OneAudioPlayer-small.img.gz"')
+        self.send_header("Content-Disposition", f'attachment; filename="OneAudioPlayer-small.img{f[-3:]}"')
         self.end_headers()
         try:
             with open(f, "rb") as fh:
@@ -504,7 +505,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(health_report())
             if p == "/api/info":
                 return self._json({"version": VERSION, "update": UPD.status()["new"], "name": S.CFG["device_name"], "wifi": S.wifi_status(),
-                                   "setup_done": S.CFG.get("setup_done"), "stations_status": ST.STATUS})
+                                   "setup_done": S.CFG.get("setup_done")})
             if p == "/api/config":
                 c = S.CFG
                 out = {k: c[k] for k in ("device_name", "language", "display", "clock", "weather", "services", "setup_done", "wizard_done", "encoder", "light", "oled") if k in c}
@@ -549,8 +550,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(SRC.queue())
             if p == "/api/folders":
                 return self._json(folders())
-            if p == "/api/update/usb":
-                return self._json({"files": UPD.usb_updates()})
             if p == "/api/share":
                 return self._json(share_status())
             if p == "/api/fm/list":
@@ -773,7 +772,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self._json({"error": "Not allowed from another website."}, 403)
         try:
-            if p == "/api/update":
+            if p == "/api/update":                         # the author's own tool (signed packages only); not offered on the screen
                 if not S.CFG.get("updates_enabled", True):
                     return self._json({"error": "Updates are switched off."}, 403)
                 os.makedirs(UPD.DIR, exist_ok=True)
@@ -790,14 +789,6 @@ class Handler(BaseHTTPRequestHandler):
                 if not S.CFG.get("updates_enabled", True):
                     return self._json({"error": "Updates are switched off."}, 403)
                 return self._json(UPD.install_online())
-            if p == "/api/update/usb":
-                if not S.CFG.get("updates_enabled", True):
-                    return self._json({"error": "Updates are switched off."}, 403)
-                b = self._body()
-                try:
-                    return self._json(UPD.install_from_usb(b.get("path", "")))
-                except (ValueError, OSError, tarfile.TarError, subprocess.SubprocessError) as e:
-                    return self._json({"error": str(e)}, 400)
             if p.startswith("/api/smallbackup") and not _maker():
                 return self._json({"error": "unknown"}, 404)
             if p == "/api/smallbackup/start":
@@ -875,7 +866,8 @@ class Handler(BaseHTTPRequestHandler):
                 allowed = {k: b[k] for k in ("language", "display", "clock", "weather") if k in b}
                 if "weather" in allowed:
                     try:
-                        os.remove(LOC_FILE)
+                        if (allowed["weather"] or {}).get("city") != "auto":
+                            os.remove(LOC_FILE)
                     except OSError:
                         pass
                     _weather["t"] = 0
@@ -1352,7 +1344,7 @@ def main():
     ENC.start()
     AMB.start()
     OLED.start(get_weather)
-    ST.start_seed()
+    ST.start()
     threading.Thread(target=S.ensure_network, daemon=True).start()
     threading.Thread(target=share_sync, daemon=True).start()
     S.boot_brightness()                                                  # dimmed when switched off

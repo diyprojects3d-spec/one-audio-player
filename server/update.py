@@ -1,4 +1,4 @@
-"""Updates: from a file (web page or USB stick), and by itself from the project's GitHub releases.
+"""Updates: by itself or with a tap from the project's GitHub releases.
 
 Only packages signed by the author are installed (keys/allowed_signers), wherever they come from. A signed update is a plain
 .tar holding "<name>.tar.gz" and "<name>.tar.gz.sig". install.sh keeps the version before (/opt/uwaudio.prev); when the new
@@ -32,32 +32,6 @@ def vkey(v):
 
 
 # ----------------------------------------------------------------- from a file
-def usb_updates():
-    """Update packages (.tar signed / .tar.gz / .tgz) sitting at the top of a plugged-in USB stick."""
-    out = []
-    for f in _env["folders"]():
-        if f["kind"] != "usb":
-            continue
-        root = os.path.join(_env["music"], f["name"])
-        try:
-            for n in sorted(os.listdir(root)):
-                if n.lower().endswith((".tar.gz", ".tgz", ".tar")):
-                    p = os.path.join(root, n)
-                    out.append({"usb": f["name"], "file": n, "path": p, "size": os.path.getsize(p)})
-        except OSError:
-            pass
-    return out
-
-
-def install_from_usb(path):
-    """Only a file actually sitting on a currently mounted USB stick may be installed this way."""
-    real = os.path.realpath(path)
-    if not any(real.startswith(os.path.realpath(os.path.join(_env["music"], f["name"])) + os.sep)
-               for f in _env["folders"]() if f["kind"] == "usb"):
-        raise ValueError("That file is not on a plugged-in USB stick.")
-    return install(real)
-
-
 def signed_inner(path):
     """Checks the signature. -> path of the checked .tar.gz"""
     bundle = None
