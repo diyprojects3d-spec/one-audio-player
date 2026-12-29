@@ -11,7 +11,9 @@ import sources as SRC
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SIGNERS = os.path.join(BASE, "keys", "allowed_signers")
 DIR = os.path.join(SRC.DATA, "update")
-REPO = os.environ.get("UW_UPDATE_REPO") or "diyprojects3d-spec/one-audio-player"      # <GitHub name>/<project>
+# the small updates have a place of their own, so that the page people see (one-audio-player) shows the SD card image first.
+# Both are asked, the higher version counts: a new base version there is an update too.
+REPO = [x for x in (os.environ.get("UW_UPDATE_REPO") or "diyprojects3d-spec/one-audio-player-updates,diyprojects3d-spec/one-audio-player").split(",") if x]
 API = os.environ.get("UW_UPDATE_API") or "https://api.github.com"
 MAX = 100 * 1024 * 1024
 HOURS = (2, 3, 4)                                         # by itself only at night (local time of the weather location)
@@ -110,22 +112,25 @@ def _get(url, accept="application/vnd.github+json"):
 
 def check():
     """Is there a newer version? Only the number and the notes are read, nothing is loaded yet."""
-    if not REPO:
-        return status()
-    try:
-        with _get(f"{API}/repos/{REPO}/releases/latest") as r:
-            d = json.loads(r.read(2_000_000))
-        a = next((x for x in d.get("assets") or [] if str(x.get("name", "")).endswith("signed.tar")), None)
-        v = str(d.get("tag_name") or "").lstrip("v")
-        newer = bool(a) and vkey(v) > vkey(VERSION)
-        _st.update(new=v if newer else "", url=a["browser_download_url"] if newer else "", size=int(a.get("size") or 0) if newer else 0,
-                   notes=str(d.get("body") or "")[:1500] if newer else "", checked=time.time(), error="")
-    except Exception as e:
-        # 404: nothing published yet – that is no error
-        none = getattr(e, "code", 0) == 404
-        _st.update(checked=time.time(), error="" if none else "offline")
-        if not none:
-            print("update check:", type(e).__name__, e)
+    best, bad, asked = None, None, 0
+    for repo in REPO:
+        try:
+            with _get(f"{API}/repos/{repo}/releases/latest") as r:
+                d = json.loads(r.read(2_000_000))
+            asked += 1
+            a = next((x for x in d.get("assets") or [] if str(x.get("name", "")).endswith("signed.tar")), None)
+            v = str(d.get("tag_name") or "").lstrip("v")
+            if a and vkey(v) > vkey(best[0] if best else VERSION):
+                best = (v, a, str(d.get("body") or ""))
+        except Exception as e:
+            if getattr(e, "code", 0) == 404:                 # nothing published there yet – that is no error
+                asked += 1
+            else:
+                bad = e
+                print("update check:", repo, type(e).__name__, e)
+    v, a, body = best or ("", {}, "")
+    _st.update(new=v, url=a.get("browser_download_url", ""), size=int(a.get("size") or 0),
+               notes=re.split(r"\r?\n-{3,}\s*\r?\n", body)[0].strip()[:1500], checked=time.time(), error="offline" if bad and not asked else "")
     return status()
 
 
