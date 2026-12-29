@@ -222,6 +222,36 @@ let ambFront = "a", ambUrl = null;
 /* cover behind the player: "off", "soft" (the classic glow beside the cover) or "full" (a faint wash over the whole screen);
    old true = soft (the look it always had), old false = off */
 function ambMode() { const a = (CFG.display || {}).ambient; return a === false || a === "off" ? "off" : a === "full" ? "full" : "soft"; }
+/* The blurred cover behind everything used to be blurred by the graphics chip again for every single picture on the screen –
+   a big blur, 60 times a second, exactly while something moves over it. Now it is blurred once, into a small picture. */
+const softC = new Map();
+async function softBg(el, url, live = () => true) {
+  el.style.removeProperty("filter"); el.style.backgroundImage = `url("${url.replace(/"/g, "%22")}")`; el.dataset.soft = url;
+  try {
+    const cs = getComputedStyle(el), fl = cs.filter, m = /blur\(([\d.]+)px\)/.exec(fl), px = m ? +m[1] : 0; if (px < 6) return;
+    // a mirrored second half (ultrawide): only where both halves have the same size, otherwise the live blur stays
+    const two = !["none", "normal", ""].includes(getComputedStyle(el, "::after").content); if (two && !/^[\d.]+px/.test(cs.backgroundSize)) return;
+    const cv = document.createElement("canvas"), cx = cv.getContext("2d"); if (!("filter" in cx)) return;      // older browsers keep the live blur
+    const W = el.offsetWidth || innerHeight, H = el.offsetHeight || innerHeight, bs = parseFloat(cs.backgroundSize);
+    const disp = /^[\d.]+px/.test(cs.backgroundSize) ? bs : /^100%/.test(cs.backgroundSize) ? W : Math.max(W, H);
+    const N = Math.round(Math.min(512, Math.max(96, disp * 4 / px))), key = fl + N + two + url;
+    let out = softC.get(key);
+    if (!out) {
+      const im = new Image(); im.src = url; await im.decode();
+      cv.width = cv.height = N; const b = px * N / disp;
+      const t = document.createElement("canvas"), M = Math.ceil(b * 3), tx = t.getContext("2d"); t.width = t.height = N + 2 * M;
+      // with a second half the edges are continued mirrored, so no seam shows between the two
+      const E = two ? [-1, 0, 1] : [0];
+      for (const i of E) for (const j of E) { tx.save(); tx.translate(M + i * N + (i ? N : 0), M + j * N + (j ? N : 0)); tx.scale(i ? -1 : 1, j ? -1 : 1); tx.drawImage(im, 0, 0, N, N); tx.restore(); }
+      cx.filter = fl.replace(m[0], `blur(${b.toFixed(2)}px)`); cx.drawImage(t, -M, -M);
+      out = cv.toDataURL("image/png"); softC.set(key, out); if (softC.size > 24) softC.delete(softC.keys().next().value);
+    }
+    if (!live() || el.dataset.soft !== url) return;
+    const pre = new Image(); pre.src = out; await pre.decode();
+    if (!live() || el.dataset.soft !== url) return;
+    el.style.backgroundImage = `url("${out}")`; el.style.setProperty("filter", "none", "important");
+  } catch (_) {}                                          // a picture from elsewhere: the live blur stays
+}
 function setAmbient(url, isLogo) {
   if (ambMode() === "off") url = null;
   if (url === ambUrl) return;
@@ -229,11 +259,16 @@ function setAmbient(url, isLogo) {
   document.documentElement.classList.toggle("amb-on", !!url);
   const cur = $("#amb-" + ambFront), nxt = $("#amb-" + (ambFront === "a" ? "b" : "a"));
   if (!url) { cur.classList.remove("show"); nxt.classList.remove("show"); return; }
-  nxt.style.backgroundImage = `url("${url.replace(/"/g, "%22")}")`;
   nxt.classList.toggle("logo", !!isLogo);   // station logos: often white, so a calmer glow
-  nxt.classList.add("show"); cur.classList.remove("show");
   ambFront = ambFront === "a" ? "b" : "a";
+  const go = () => { if (ambUrl !== url) return; nxt.classList.add("show"); cur.classList.remove("show"); };
+  Promise.race([softBg(nxt, url), new Promise((ok) => setTimeout(ok, 500))]).then(go);
 }
+// another player look, theme or screen shape has another blur: made again, a moment after the change
+{ let q = 0, was = ""; const look = () => document.documentElement.className.split(" ").filter((c) => /^(PL|TH|BG|L)-/.test(c)).join(" ");
+  new MutationObserver(() => { const k = look(); if (k === was) return; const first = !was; was = k; if (first && !ambUrl) return; clearTimeout(q);
+    q = setTimeout(() => { for (const x of $$("#amb-a, #amb-b")) if (x.classList.contains("show") && ambUrl) softBg(x, ambUrl); }, 60); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ["class"] }); }
 /* the LED strip gets the cover's three main colours straight from the picture already shown here
    (no second download on the player side, so the light changes together with the cover) */
 function ledColors(img, url) {
@@ -786,10 +821,7 @@ $("#p-back").onclick = async () => {
     // so there is no frame with the list and the logo already in its place before the flight starts
     let fl = null;
     if (src && from && from.width > 8 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      fl = document.createElement("div");
-      fl.style.cssText = `position:fixed;left:${from.left}px;top:${from.top}px;width:${from.width}px;height:${from.height}px;z-index:9999;pointer-events:none;` +
-        `background:#111 url("${src}") center/cover;border-radius:${getComputedStyle(pa).borderRadius || "10px"};transform-origin:0 0;box-shadow:0 18px 50px rgba(0,0,0,.45)`;
-      document.body.appendChild(fl);
+      fl = flyPin(src, from, getComputedStyle(pa).borderRadius);
     }
     const drop = () => { if (fl) { fl.remove(); fl = null; } };
     // the grid comes back exactly as it was left: no sliding in, no tiles fading in – only the logo flies
@@ -806,19 +838,16 @@ $("#p-back").onclick = async () => {
     hideCur();
     // wait until the tiles have their final size (the library has just changed to full screen), then show it
     if (rb) { for (let i = 0, h = -1; i < 12; i++) { await raf2(); if (L0.scrollHeight === h) break; h = L0.scrollHeight; spot(); } spot(); }
-    hideCur(); L0.style.opacity = "";
+    hideCur(); await shown(250); L0.style.opacity = ""; fadeIn(L0, 320);
     setTimeout(() => H.classList.remove("lib-still"), 700);
     const th = hideCur();
     if (!th || !fl) { drop(); if (th) th.style.visibility = ""; return; }
     { const lr0 = $("#list").getBoundingClientRect(), r0 = th.getBoundingClientRect();
       if (!rb && (r0.top < lr0.top || r0.bottom > lr0.bottom)) th.closest("li").scrollIntoView({ block: "nearest", behavior: "instant" }); }
     const to = th.getBoundingClientRect(), rTo = getComputedStyle(th).borderRadius || "10px";
-    Object.assign(fl.style, { left: to.left + "px", top: to.top + "px", width: to.width + "px", height: to.height + "px" });
-    const an = fl.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
-      { transform: "none", borderRadius: rTo }], { duration: 460, easing: "cubic-bezier(.2,.75,.2,1)", fill: "forwards" });
-    const end = () => { th.style.visibility = ""; const f = fl; fl = null; if (f) f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140 }).onfinish = () => f.remove(); };
-    an.onfinish = end; an.oncancel = () => { th.style.visibility = ""; drop(); };
-    setTimeout(() => { th.style.visibility = ""; drop(); }, 1400);
+    const f0 = fl; fl = null;
+    flyTo(f0, from, to, () => { th.style.visibility = ""; }, rTo);
+    setTimeout(() => { th.style.visibility = ""; }, 1600);
     return;
   }
   if (P.source === "music" && P.file) {
@@ -873,7 +902,9 @@ async function flyToPlayer(src, from, logo) {
   setTimeout(() => { pa.style.visibility = ""; }, 1200);
 }
 function goHome() {
+  const from = libOpen || settingsOpen || screen !== "home";
   homeForced = true; settingsOpen = false; findClose(); openLib(false); route(); renderHomeHints();
+  if (from && !still0()) fadeIn($("#home"), 320);
 }
 $$("[data-open=home]").forEach((b) => b.onclick = goHome);
 $("#ih-now").onclick = () => chipToPlayer("ih");
@@ -1183,7 +1214,7 @@ function openLib(on, t) {
   showVol(false);
   if (t) { findClose(); tab = t; view = null; $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t)); }
   let done = Promise.resolve();
-  if (on) { const fresh = !!t; done = renderList(true).then(() => fresh && listIn()); paintNowChip("l"); } else applyLibMode();
+  if (on) { const fresh = !!t; if (fresh) $("#list").style.opacity = "0"; done = renderList(true).then(() => fresh && listIn(), () => { $("#list").style.opacity = ""; }); paintNowChip("l"); } else applyLibMode();
   lastTitleKey = ""; setTimeout(renderPlayer, 470); renderPlayer();
   return done;      // resolves once the list is drawn
 }
@@ -1215,21 +1246,23 @@ $("#crumb-back").onclick = async () => {
   const pl = view && PLUG.find((p) => p.page(view)), tdv = pl ? await pl.tile(view) : null;
   const was = view && (view.type === "album" || tdv) ? (view.a || {}) : null, art = was && $("#list .alb-hero .ah-art");
   const im = art && art.querySelector("img"), from = art && art.getBoundingClientRect(), src = im && im.complete && im.naturalWidth ? im.currentSrc : "";
-  const L = $("#list"), hide = !!(was && src);
-  if (hide) { L.style.opacity = "0"; setTimeout(() => { L.style.opacity = ""; }, 1500); }   // never left hidden   // no in-between frame (half album page, grid not yet scrolled back) while it redraws
+  const L = $("#list"), hide = !!(was && src && from.width > 10 && !still0());
+  if (!hide) { if (flying) flying.remove(); L.style.opacity = ""; view = view ? view.parent : null; await renderList(true); if (view) L.scrollTop = view.scroll || 0; return; }
+  // the cover is laid over the page and stays; the page fades out under it, the grid is drawn out of sight, then the cover flies into its tile
+  const f = flyPin(src, from, getComputedStyle(art).borderRadius); await drawn(src); await raf2();
+  const bg = $("#ah-bg"), out = [fadeOut(L), fadeOut(bg)].filter(Boolean);
+  await Promise.race([Promise.all(out.map((x) => x.finished.catch(() => {}))), pause(260)]);
+  L.style.opacity = "0"; const guard = setTimeout(() => { L.style.opacity = ""; }, 1800);   // never left hidden
   try { view = view ? view.parent : null; await renderList(true); if (view) L.scrollTop = view.scroll || 0; }
-  finally { if (!hide) L.style.opacity = ""; }
-  if (!hide) return;
-  await raf2(); await new Promise((ok) => setTimeout(ok, 30));
-  L.style.opacity = "";
+  finally { out.forEach((x) => x.cancel()); }
+  await raf2(); await shown(220); await raf2();
   const li = tdv ? [...$$("#list li[data-" + tdv.k + "]")].find((x) => x.dataset[tdv.k] === tdv.id)
     : [...$$("#list li[data-album]")].find((x) => { const a = ALBUMS && ALBUMS[+x.dataset.album]; return a && a.file === was.file && a.album === was.album; });
-  const th = li && li.querySelector(".th");
-  const to = th && th.getBoundingClientRect();
-  if (!th || to.bottom < 0 || to.top > innerHeight) { L.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 }); return; }
-  th.style.visibility = "hidden";
-  [...$("#list").children].forEach((x) => x !== li && x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, delay: 80, easing: "ease-out", fill: "backwards" }));
-  flyCover(src, from, to, () => { th.style.visibility = ""; }, getComputedStyle(th).borderRadius);
+  const th = li && li.querySelector(".th"), to = th && th.getBoundingClientRect();
+  clearTimeout(guard); L.style.opacity = "";
+  if (!th || !f.isConnected || to.width < 10 || to.bottom < 0 || to.top > innerHeight) { fadeIn(L); const o = fadeOut(f, 260); if (o) o.onfinish = () => f.remove(); return; }
+  th.style.visibility = "hidden"; fadeIn(L, 460, 60);
+  flyTo(f, from, to, () => { th.style.visibility = ""; }, getComputedStyle(th).borderRadius);
 };
 // every list (Albums, Artists, Radio …) remembers where it was scrolled to – back from an album,
 // from the player or from another tab it opens at the same tile again (by tile, not by pixels, because the
@@ -1251,7 +1284,15 @@ function rootRestore() {
   go(); requestAnimationFrame(() => { go(); requestAnimationFrame(go); });
   // take the "draw everything" class off FIRST and then put the list in place, in the same frame –
   // the other way round the tiles jumped a few millimetres half a second after coming back
-  setTimeout(() => { l.classList.remove("cv-all"); go(); listBusy = Date.now(); }, 500);
+  const v0 = view, t0 = tab;
+  setTimeout(() => {
+    if (view !== v0 || tab !== t0) { l.classList.remove("cv-all"); return; }
+    const f = l.children[0], y = (li) => li.offsetTop - f.offsetTop; let i = 0;
+    if (!f) return l.classList.remove("cv-all");
+    while (i < l.children.length - 1 && y(l.children[i]) + l.children[i].offsetHeight <= l.scrollTop + 1) i++;
+    const off = y(l.children[i]) - l.scrollTop, top = l.scrollTop < 2;
+    l.classList.remove("cv-all"); if (!top) l.scrollTop = y(l.children[i]) - off; listBusy = Date.now();
+  }, 1700);
 }
 $("#list").addEventListener("scroll", () => requestAnimationFrame(rootSave), { passive: true });
 { const rl0 = renderList; renderList = async (...a) => { const root = !view; if (root) listBusy = Date.now(); const r = await rl0(...a); findPaint(); if (root && !view) rootRestore(); return r; }; }
@@ -1308,57 +1349,111 @@ const thumb = (url, icon) => `<div class="th">${ic(icon)}${url ? `<img loading="
 
 // a soft way in to the album page – the cover grows out of the tapped tile, the songs fade in one after another
 let albFrom = null;
-function albAnim() {
-  const fr = albFrom; albFrom = null;
-  if (!fr || matchMedia("(prefers-reduced-motion: reduce)").matches) return;   // only when an album is opened, not on every redraw
-  const ul = $("#list"), art = ul.querySelector(".alb-hero .ah-art"), E = "cubic-bezier(.2,.75,.2,1)";
-  [...ul.querySelectorAll("li[data-track], li.ah-head")].slice(0, 12).forEach((r, i) => r.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }],
-    { duration: 380, delay: 160 + i * 35, easing: E, fill: "backwards" }));
-  const ov = ul.querySelector(".ah-ov");
-  if (ov) ov.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 360, delay: 340, easing: "ease-out", fill: "backwards" });
+// step 1, with the new page already loaded but the old one still standing: the cover is laid over its tile, the rest fades out
+async function albLeave() {
+  const fr = albFrom, L = $("#list"), seq = renderSeq;
+  if (!fr || !fr.src || !fr.r || fr.r.width < 10 || still0() || !libOpen) return;
+  fr.fly = flyPin(fr.src, fr.r, fr.rad); await raf2();
+  const a = fadeOut(L); await Promise.race([a.finished.catch(() => {}), pause(260)]);
+  if (seq !== renderSeq) { fr.fly.remove(); a.cancel(); L.style.opacity = ""; return; }     // "back" was tapped meanwhile
+  L.style.opacity = "0"; a.cancel();
+}
+// step 2, the new page is in place but not shown yet: wait until its pictures are ready, then everything moves together
+async function albAnim() {
+  const fr = albFrom, L = $("#list"); albFrom = null;
+  if (!fr || still0()) { L.style.opacity = ""; return; }   // only when an album is opened, not on every redraw
+  const art = L.querySelector(".alb-hero .ah-art"), bg = $("#ah-bg"), seq = renderSeq;
+  L.style.opacity = "0"; if (bg) bg.style.opacity = "0";
+  const show = () => { L.style.opacity = ""; if (bg) bg.style.opacity = ""; };
+  const guard = setTimeout(show, 1500);                   // never left hidden
+  if (art && fr.src) art.style.background = `#111 url("${fr.src}") center/cover`;   // the small cover is already loaded: no empty frame while the big one comes
+  await shown(350); await raf2();
+  clearTimeout(guard); show();
+  if (seq !== renderSeq) { if (fr.fly) fr.fly.remove(); return; }
+  const rows = [...L.querySelectorAll("li[data-track], li.ah-head, li:not(.alb-hero)")].filter((x, i, a) => a.indexOf(x) === i).slice(0, 10), fly = art && fr.src && fr.r && fr.r.width > 10;
+  rows.forEach((x, i) => fadeIn(x, 420, (fly ? 200 : 40) + i * 30));
+  fadeIn(bg, 700, fly ? 160 : 0); fadeIn(L.querySelector(".ah-ov"), 380, fly ? 520 : 200); fadeIn(L.querySelector(".ah-vt"), 380, fly ? 420 : 200);
   if (!art) return;
-  if (fr.src) art.style.background = `#111 url("${fr.src}") center/cover`;   // the small cover is already loaded: no empty frame while the big one comes
-  const to = art.getBoundingClientRect(), from = fr.r;
-  // the same as the way back – the cover flies from its tile to its place, the page waits for it
-  if (fr.src && from && from.width > 10 && to.width > 10) { art.style.visibility = "hidden"; flyCover(fr.src, from, to, () => { art.style.visibility = ""; }, getComputedStyle(art).borderRadius); }
-  else art.animate([{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 340, easing: "ease-out" });
+  const to = art.getBoundingClientRect(), rad = getComputedStyle(art).borderRadius;
+  if (fly && to.width > 10) {
+    art.style.visibility = "hidden"; const done = () => { art.style.visibility = ""; };
+    if (fr.fly && fr.fly.isConnected) flyTo(fr.fly, fr.r, to, done, rad); else flyCover(fr.src, fr.r, to, done, rad);
+  } else fadeIn(art, 420);
 }
 
-// a cover flying from one place to another (album page → its tile on the way back, station tile → the player)
-function flyCover(src, from, to, done, rTo) {
-  if (!src || !from || !to || from.width < 8 || to.width < 8 || matchMedia("(prefers-reduced-motion: reduce)").matches) { done && done(); return; }
-  const f = document.createElement("div");
-  f.style.cssText = `position:fixed;left:${to.left}px;top:${to.top}px;width:${to.width}px;height:${to.height}px;z-index:9999;pointer-events:none;` +
-    `background:#111 url("${src}") center/cover;border-radius:10px;transform-origin:0 0;box-shadow:0 18px 50px rgba(0,0,0,.45)`;
+// a cover flying from one place to another (album page → its tile on the way back, station tile → the player).
+// Smooth on a Raspberry Pi: first the picture is put down exactly where the old one is and really drawn there, then it
+// moves – and only "transform" is animated, which the graphics chip does alone (a changing corner radius made the
+// browser draw every step itself, and that stuttered). It starts and stops gently instead of jumping off.
+const MOVE = { duration: 560, easing: "cubic-bezier(.42,0,.16,1)" };
+const still0 = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+let flying = null;
+function flyPin(src, r, rad) {
+  if (flying) flying.remove();
+  const f = flying = document.createElement("div");
+  f.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:9999;pointer-events:none;` +
+    `background:#111 url("${src}") center/cover;border-radius:${rad || "10px"};transform-origin:0 0;will-change:transform,opacity`;
   document.body.appendChild(f);
-  const a = f.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
-    { transform: "none", borderRadius: rTo || "10px" }], { duration: 460, easing: "cubic-bezier(.2,.75,.2,1)", fill: "forwards" });
-  const end = () => { f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140 }).onfinish = () => f.remove(); done && done(); };
+  setTimeout(() => f.remove(), 4000);                    // never left behind
+  return f;
+}
+function flyTo(f, from, to, done, rTo) {
+  Object.assign(f.style, { left: to.left + "px", top: to.top + "px", width: to.width + "px", height: to.height + "px", borderRadius: rTo || "10px" });
+  const a = f.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` }, { transform: "none" }],
+    { ...MOVE, fill: "both" });
+  const end = () => { done && done(); f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" }).onfinish = () => f.remove(); };
   a.onfinish = end; a.oncancel = () => { f.remove(); done && done(); };
 }
-// opening Radio / My music / … from the home screen: the tiles fade in one after another
-function listIn() {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const drawn = async (src, ms = 250) => { const i = new Image(); i.src = src; await Promise.race([i.decode().catch(() => {}), pause(ms)]); };
+// the pictures that are on screen now, decoded – so none pops in during the movement
+async function shown(ms = 300) {
   const l = $("#list"), r0 = l.getBoundingClientRect();
-  [...l.children].filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > r0.top && r.top < r0.bottom; }).slice(0, 20)
-    .forEach((x, i) => x.animate([{ opacity: 0 }, { opacity: 1 }],   // only a fade – the tiles do not move
-      { duration: 320, delay: i * 25, easing: "ease-out", fill: "backwards" }));
+  const im = $$("img", l).filter((x) => { const r = x.getBoundingClientRect(); return r.width && r.bottom > r0.top && r.top < r0.bottom; });
+  im.forEach((x) => { x.loading = "eager"; });
+  await Promise.race([Promise.all(im.map((x) => x.decode().catch(() => {}))), pause(ms)]);
+}
+const fadeOut = (x, ms = 170) => x ? x.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: "ease-out", fill: "forwards" }) : null;
+const fadeIn = (x, ms = 420, delay = 0) => x && x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, delay, easing: "cubic-bezier(.3,0,.3,1)", fill: "backwards" });
+async function flyCover(src, from, to, done, rTo) {
+  if (!src || !from || !to || from.width < 8 || to.width < 8 || still0()) { done && done(); return; }
+  const f = flyPin(src, from, rTo);
+  await drawn(src); await raf2();
+  if (!f.isConnected) { done && done(); return; }
+  flyTo(f, from, to, done, rTo);
+}
+// opening Radio / My music / … from the home screen: the list fades in once its pictures are there
+async function listIn() {
+  const l = $("#list"); if (still0()) { l.style.opacity = ""; return; }
+  l.style.opacity = "0"; const guard = setTimeout(() => { l.style.opacity = ""; }, 1200);
+  await shown(300); await raf2();
+  clearTimeout(guard); l.style.opacity = ""; fadeIn(l, 420);
 }
 const raf2 = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
 
-let renderSeq = 0;
+let renderSeq = 0, lastView = null;
 const STALE = new Error("stale");
 async function renderList(force, tries = 0) {
   // only the newest call may draw – a slow album page arriving after "back" drew the album into the grid
-  const seq = ++renderSeq, A = async (u) => { const r = await api(u); if (seq !== renderSeq) throw STALE; return r; };
+  const seq = ++renderSeq; let A = async (u) => { const r = await api(u); if (seq !== renderSeq) throw STALE; return r; };
   const ul = $("#list");
-  ul.classList.remove("album");
-  for (const p of PLUG) if (p.key !== tab) p.leave(ul);
-  applyLibMode();
-  $("#crumb").classList.toggle("on", !!view);
-  $("#lib-back").hidden = false;   // the library is always full screen – the arrow next to Home always shows
-  $("#crumb-play").style.display = "none";  // the album page has its own Play / Shuffle buttons
+  // the new page is loaded FIRST, while the old one still stands. (The layout used to change before the songs had
+  // arrived: for a tenth of a second the old tiles flashed up as a list.)
+  const need = plugOf(tab) ? "" : view ? (view.type === "album" ? "api/album?" + new URLSearchParams({ album: view.a.album, artist: view.a.artist, dir: view.a.dir || "" })
+    : view.type === "playlist" ? "api/playlist?" + new URLSearchParams({ name: view.name }) : ALBUMS ? "" : "api/albums")
+    : tab === "radio" ? "api/stations" : tab === "albums" ? (force || !ALBUMS ? "api/albums" : "") : tab === "artists" ? (ALBUMS ? "" : "api/albums") : tab === "lists" ? "api/playlists" : tab === "queue" ? "api/queue" : "";
+  let got; const have = A; A = async (u) => (u === need && got !== undefined ? got : have(u));
   try {
+    if (need) got = await have(need);
+    if (view && view.type === "album" && !plugOf(tab)) { await albLeave(); if (seq !== renderSeq) throw STALE; }
+    ul.classList.remove("album");
+    for (const p of PLUG) if (p.key !== tab) p.leave(ul);
+    applyLibMode();
+    $("#crumb").classList.toggle("on", !!view);
+    $("#lib-back").hidden = false;   // the library is always full screen – the arrow next to Home always shows
+    $("#crumb-play").style.display = "none";  // the album page has its own Play / Shuffle buttons
+    if (view && view !== lastView) ul.scrollTop = 0;
+    lastView = view;
     if (plugOf(tab)) { await plugOf(tab).render(ul, A); return; }
     if (view && view.type === "album") {
       $("#crumb-t").textContent = view.a.album;
@@ -1427,6 +1522,7 @@ async function renderList(force, tries = 0) {
     }
   } catch (e) {
     if (e === STALE || seq !== renderSeq) return;
+    ul.classList.remove("album"); applyLibMode(); ul.style.opacity = ""; albFrom = null;
     // the music player may be restarting for a moment (e.g. just after switching the player look): try again quietly
     if (tries < 4) { ul.innerHTML = '<li class="empty">' + esc(t("Loading…")) + '</li>'; const v0 = view; setTimeout(() => { if (view === v0 && libOpen) renderList(force, tries + 1); }, 2000); return; }
     ul.innerHTML = '<li class="empty">Could not load the list.</li>';
@@ -1459,14 +1555,15 @@ function ahBack(url) {
   if (!b) { b = document.createElement("div"); b.id = "ah-bg"; $("#lib").prepend(b); }
   abUrl = url && ambMode() !== "off" ? url : "";
   b.classList.toggle("on", !!abUrl);
-  const key = abLook() + abUrl, old = [...b.children];
+  const key = abLook() + ((CFG.display || {}).theme || "") + abUrl, old = [...b.children];
   if (!abUrl) { b.innerHTML = ""; return; }
   if (old.length && old[old.length - 1].dataset.k === key) return;
   const n = document.createElement("div"); n.className = "ab ab-" + abLook(); n.dataset.k = key;
-  n.innerHTML = "<i></i>"; n.firstChild.style.backgroundImage = `url("${abUrl}")`; b.appendChild(n);
-  const end = () => old.forEach((x) => x.remove());
-  if (!old.length || matchMedia("(prefers-reduced-motion: reduce)").matches) end();
-  else { const f = n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: "ease-out" }); f.onfinish = end; f.oncancel = end; }
+  n.innerHTML = "<i></i>"; b.appendChild(n);
+  const end = () => old.forEach((x) => x.remove()), first = !old.length;
+  if (still0()) { softBg(n.firstChild, abUrl); return end(); }
+  n.style.opacity = "0";
+  Promise.race([softBg(n.firstChild, abUrl), pause(500)]).then(() => { n.style.opacity = ""; if (!n.isConnected) return; const f = fadeIn(n, first ? 520 : 380); f.onfinish = end; f.oncancel = end; });
 }
 function abStep(step) {
   const k = AB_LOOKS[(AB_LOOKS.indexOf(abLook()) + step + AB_LOOKS.length) % AB_LOOKS.length];
@@ -1563,12 +1660,12 @@ $("#list").addEventListener("click", async (e) => {
   try {
     if (li.dataset.album !== undefined) {
       if (view) view.scroll = sc; else rootScroll = sc;
-      { const th = li.querySelector(".th"), im = th && th.querySelector("img"); albFrom = th ? { r: th.getBoundingClientRect(), src: im && im.complete && im.naturalWidth ? im.currentSrc : "" } : {}; }   // the cover grows out of the tile
-      view = { type: "album", a: ALBUMS[+li.dataset.album], parent: view }; $("#list").scrollTop = 0; return renderList(true);
+      { const th = li.querySelector(".th"), im = th && th.querySelector("img"); albFrom = th ? { r: th.getBoundingClientRect(), rad: getComputedStyle(th).borderRadius, src: im && im.complete && im.naturalWidth ? im.currentSrc : "" } : {}; }   // the cover grows out of the tile
+      view = { type: "album", a: ALBUMS[+li.dataset.album], parent: view }; return renderList(true);
     }
-    if (li.dataset.pl !== undefined) { rootScroll = sc; view = { type: "playlist", name: li.dataset.pl, parent: null }; $("#list").scrollTop = 0; return renderList(true); }
+    if (li.dataset.pl !== undefined) { rootScroll = sc; view = { type: "playlist", name: li.dataset.pl, parent: null }; return renderList(true); }
     if (li.dataset.pltrack !== undefined) { await post("api/playlist/play", { name: view.name, pos: view.tracks[+li.dataset.pltrack].pos }); return afterPlay(); }
-    if (li.dataset.artist !== undefined) { rootScroll = sc; view = { type: "artist", artist: li.dataset.artist, parent: null }; $("#list").scrollTop = 0; return renderList(true); }
+    if (li.dataset.artist !== undefined) { rootScroll = sc; view = { type: "artist", artist: li.dataset.artist, parent: null }; return renderList(true); }
     if (li.dataset.track !== undefined) await playAlbum(view.a, +li.dataset.track);
     else if (li.dataset.pos !== undefined) await post("api/playpos", { pos: +li.dataset.pos });
     else if (li.dataset.st !== undefined) {
@@ -1631,7 +1728,7 @@ $("#s-tabs").addEventListener("click", (e) => { const b = e.target.closest("butt
 // an icon opens its page, "back" returns to the icons
 const sGrid = () => false;   // the main settings page is the list again (testers preferred it to the big icons)
 $("#s-back").onclick = () => (sPage === "files" ? openSettings("folders") : sPage === "main" ? closeSettings() : sPage === "lang" ? openSettings("system") : sPage === "oled" || sPage === "encoder" ? openSettings("extras") : isGPage(sPage) ? openSettings("main") : sGrid() ? openSettings(sBackOf(sPage)) : sGrid() || !sSide() ? openSettings("main") : closeSettings());
-function openSettings(page) { settingsOpen = true; libOpen && openLib(false); sPage = page || "main"; if (sPage === "main" && sSide() && !sGrid()) sPage = "audio"; route(); renderSettings(); }
+function openSettings(page) { if (!settingsOpen && !still0()) fadeIn($("#settings"), 300); settingsOpen = true; libOpen && openLib(false); sPage = page || "main"; if (sPage === "main" && sSide() && !sGrid()) sPage = "audio"; route(); renderSettings(); }
 // one icon per group (no doubles); inside, the group's pages are the tabs on top
 // every group opens its own row of big icons (a group with one page opens that page straight away)
 const S_TILES = [["audio", "vol", "Audio"], ["g-display", "screen", "Display"], ["wifi", "wifi", "Network"],
